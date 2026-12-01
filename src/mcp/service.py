@@ -256,6 +256,13 @@ class HorizonPipelineService:
                     warnings.append(str(exc))
                 if not auth_status["plan_usage"]:
                     warnings.append("ChatGPT plan usage is not connected; run horizon-chatgpt login.")
+            elif ctx.config.ai.provider == AIProvider.CLAUDE_CLI:
+                from ..ai.claude_cli import EXECUTABLE_ENV, resolve_executable
+                if resolve_executable() is None:
+                    warnings.append(
+                        "Claude CLI not found; install Claude Code and log in with "
+                        f"`claude auth login` (or set {EXECUTABLE_ENV} to its path)."
+                    )
             elif ctx.config.ai.provider != AIProvider.OLLAMA:
                 required.append(ctx.config.ai.api_key_env)
             for key in required:

@@ -146,6 +146,8 @@ class AIProvider(str, Enum):
     ANTHROPIC = "anthropic"
     OPENAI = "openai"
     OPENAI_CHATGPT = "openai-chatgpt"
+    # Local `claude` CLI (Claude Code) running on the user's own subscription.
+    CLAUDE_CLI = "claude-cli"
     AZURE = "azure"
     ALI = "ali"
     GEMINI = "gemini"
@@ -169,6 +171,11 @@ AI_PROVIDER_DEFAULTS = {
     },
     AIProvider.OPENAI_CHATGPT: {
         "model": "",  # Selected from the signed-in account's model catalog.
+        "api_key_env": "",
+        "base_url": None,
+    },
+    AIProvider.CLAUDE_CLI: {
+        "model": "sonnet",  # Alias or full model name accepted by `claude --model`.
         "api_key_env": "",
         "base_url": None,
     },
@@ -234,8 +241,12 @@ class AIConfig(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def default_chatgpt_credentials(cls, value: Any) -> Any:
-        if isinstance(value, dict) and value.get("provider") == AIProvider.OPENAI_CHATGPT:
+    def default_keyless_credentials(cls, value: Any) -> Any:
+        # These providers authenticate without an API key from the environment.
+        if isinstance(value, dict) and value.get("provider") in (
+            AIProvider.OPENAI_CHATGPT,
+            AIProvider.CLAUDE_CLI,
+        ):
             value = dict(value)
             value.setdefault("api_key_env", "")
         return value
@@ -254,6 +265,16 @@ class AIConfig(BaseModel):
                 raise ValueError("ai.extra_body is not supported for openai-chatgpt preview requests")
             if self.api_key_env:
                 raise ValueError("openai-chatgpt uses OAuth; leave api_key_env empty")
+        if self.provider == AIProvider.CLAUDE_CLI:
+            # The CLI owns the request, so only the model can be chosen here.
+            # api_key_env is deliberately tolerated (and ignored) so switching an
+            # existing config over only requires changing `provider` and `model`.
+            if not self.model.strip():
+                raise ValueError('claude-cli needs a model, e.g. "sonnet", "opus" or "haiku"')
+            if self.base_url:
+                raise ValueError("claude-cli does not support a custom base_url")
+            if self.extra_body:
+                raise ValueError("ai.extra_body is not supported for claude-cli")
         return self
 
     @field_validator("languages")

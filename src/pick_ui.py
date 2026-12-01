@@ -101,6 +101,12 @@ async def items(request: Request) -> JSONResponse:
         days = int(q["days"]) if q.get("days") else None
     except ValueError:
         return _error("Bad days")
+    try:
+        board = int(q["board"]) if q.get("board") else None
+    except ValueError:
+        return _error("Bad board")
+    if board is not None:
+        archived = "any"  # a board shows everything pinned to it, archived or not
     tags = [t for t in q.getlist("tag") if t.strip()]
     if len(tags) > 5 or any(len(t) > 64 for t in tags):
         return _error("Too many or too long tag filters")
@@ -108,6 +114,7 @@ async def items(request: Request) -> JSONResponse:
     base = dict(
         signature=signature, status=status, archived=archived, source=source, days=days,
         query=(q.get("q") or "")[:200] or None,
+        board=board, hide_boarded=q.get("hide_boarded") == "yes",
     )
     rows = service().store.list_items(**base, tags=tags, sort=sort, limit=1000)
     facets = service().store.tag_facets(**base)
@@ -116,7 +123,8 @@ async def items(request: Request) -> JSONResponse:
     for row in rows:
         row.pop("all_sources", None)
         row.pop("total_in_store", None)
-    return JSONResponse({"items": rows, "sources": sources, "total": total, "tag_facets": facets, "counts": service().store.archive_counts()})
+    return JSONResponse({"items": rows, "sources": sources, "total": total, "tag_facets": facets,
+                         "counts": service().store.archive_counts(), "boards": service().store.list_boards()})
 
 
 async def digest(request: Request) -> JSONResponse:
@@ -145,6 +153,31 @@ async def get_config(request: Request) -> JSONResponse:
         return JSONResponse(service().read_config_text())
     except Exception as exc:
         return _error(f"{type(exc).__name__}: {exc}", 500)
+
+
+async def get_ai(request: Request) -> JSONResponse:
+    if (blocked := await _guard(request)) is not None:
+        return blocked
+    try:
+        return JSONResponse(service().ai_options())
+    except Exception as exc:
+        return _error(f"{type(exc).__name__}: {exc}", 500)
+
+
+async def ai_apply(request: Request) -> JSONResponse:
+    """Switch the ai section of the config text. Pure text edit, so it never waits for jobs."""
+    if (blocked := await _guard(request)) is not None:
+        return blocked
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or not isinstance(body.get("text"), str):
+            raise ValueError("Missing config text")
+        text = service().apply_ai_choice(
+            body["text"], body.get("provider"), body.get("model"), body.get("api_key_env")
+        )
+    except ValueError as exc:
+        return _error(str(exc))
+    return JSONResponse({"text": text})
 
 
 async def _job(request: Request, work) -> JSONResponse:
@@ -181,6 +214,73 @@ async def archive(request: Request) -> JSONResponse:
     return JSONResponse({"changed": count})
 
 
+def _board_id(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("Bad board")
+    return value
+
+
+async def _quick(request: Request, work) -> JSONResponse:
+    """Small local DB change (no AI, no network), so it never waits for fetch/score jobs."""
+    if (blocked := await _guard(request)) is not None:
+        return blocked
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError("Bad request body")
+        result = work(body)
+    except ValueError as exc:
+        return _error(str(exc))
+    return JSONResponse({**result, "boards": service().store.list_boards()})
+
+
+async def boards_list(request: Request) -> JSONResponse:
+    if (blocked := await _guard(request)) is not None:
+        return blocked
+    return JSONResponse({"boards": service().store.list_boards()})
+
+
+async def board_create(request: Request) -> JSONResponse:
+    return await _quick(request, lambda b: {"board": service().store.create_board(b.get("name", ""))})
+
+
+async def board_rename(request: Request) -> JSONResponse:
+    def work(b: dict) -> dict:
+        service().store.rename_board(_board_id(b.get("id")), b.get("name", ""))
+        return {}
+
+    return await _quick(request, work)
+
+
+async def board_delete(request: Request) -> JSONResponse:
+    def work(b: dict) -> dict:
+        service().store.delete_board(_board_id(b.get("id")))
+        return {}
+
+    return await _quick(request, work)
+
+
+async def board_reorder(request: Request) -> JSONResponse:
+    def work(b: dict) -> dict:
+        ids = b.get("ids")
+        if not isinstance(ids, list) or len(ids) > 200:
+            raise ValueError("Bad order")
+        service().store.reorder_boards([_board_id(i) for i in ids])
+        return {}
+
+    return await _quick(request, work)
+
+
+async def board_add(request: Request) -> JSONResponse:
+    return await _quick(request, lambda b: {
+        "changed": service().store.add_to_board(_board_id(b.get("id")), _seqs(b.get("seqs")))})
+
+
+async def board_remove(request: Request) -> JSONResponse:
+    return await _quick(request, lambda b: {
+        "changed": service().store.remove_from_board(_board_id(b.get("id")), _seqs(b.get("seqs")))})
+
+
 async def save_config(request: Request) -> JSONResponse:
     async def work(body: dict) -> dict:
         text = body.get("text")
@@ -209,6 +309,13 @@ async def fetch(request: Request) -> JSONResponse:
     return await _job(request, work)
 
 
+async def ai_check(request: Request) -> JSONResponse:
+    async def work(body: dict) -> dict:
+        return await service().check_ai()
+
+    return await _job(request, work)
+
+
 async def score(request: Request) -> JSONResponse:
     async def work(body: dict) -> dict:
         return await service().score_selected(_seqs(body.get("seqs")), bool(body.get("force")))
@@ -233,7 +340,17 @@ app = Starlette(
         Route("/api/sources", sources),
         Route("/api/config", get_config),
         Route("/api/config", save_config, methods=["POST"]),
+        Route("/api/ai", get_ai),
+        Route("/api/ai/apply", ai_apply, methods=["POST"]),
+        Route("/api/ai/check", ai_check, methods=["POST"]),
         Route("/api/archive", archive, methods=["POST"]),
+        Route("/api/boards", boards_list),
+        Route("/api/boards/create", board_create, methods=["POST"]),
+        Route("/api/boards/rename", board_rename, methods=["POST"]),
+        Route("/api/boards/delete", board_delete, methods=["POST"]),
+        Route("/api/boards/reorder", board_reorder, methods=["POST"]),
+        Route("/api/boards/add", board_add, methods=["POST"]),
+        Route("/api/boards/remove", board_remove, methods=["POST"]),
         Route("/api/fetch", fetch, methods=["POST"]),
         Route("/api/score", score, methods=["POST"]),
         Route("/api/summarize", summarize, methods=["POST"]),

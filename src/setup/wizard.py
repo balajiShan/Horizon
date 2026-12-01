@@ -103,6 +103,20 @@ def configure_ai() -> Optional[AIConfig]:
         )
         base_url, api_key_env = "", ""
         console.print(f"Using ChatGPT plan. Manage usage: {MANAGE_USAGE_URL}")
+    elif provider_enum == AIProvider.CLAUDE_CLI:
+        from ..ai.claude_cli import resolve_executable
+        model = Prompt.ask(
+            "Claude model (alias such as sonnet, opus, haiku, or a full model name)",
+            default=provider_defaults.get("model", "sonnet"), console=console,
+        )
+        base_url, api_key_env = "", ""
+        if resolve_executable() is None:
+            console.print(
+                "[yellow]⚠  The `claude` CLI was not found on PATH.[/yellow]\n"
+                "   Install Claude Code and run `claude auth login` before running Horizon.\n"
+            )
+        else:
+            console.print("Using your Claude subscription through the `claude` CLI (no API key needed).")
     else:
         model = Prompt.ask(
             "Model name", default=provider_defaults.get("model", ""), console=console
@@ -148,6 +162,9 @@ def _ai_recommendations_available(ai_config: AIConfig) -> bool:
     if ai_config.provider == AIProvider.OPENAI_CHATGPT:
         from ..ai.chatgpt_auth import ChatGPTAuth
         return ChatGPTAuth().status(ai_config.chatgpt_account)["plan_usage"]
+    if ai_config.provider == AIProvider.CLAUDE_CLI:
+        from ..ai.claude_cli import resolve_executable
+        return resolve_executable() is not None
     if ai_config.provider == AIProvider.OLLAMA:
         return True
     return bool(ai_config.api_key_env and os.getenv(ai_config.api_key_env))
@@ -476,9 +493,12 @@ def main():
             else:
                 console.print("[yellow]AI returned no additional recommendations.[/yellow]")
     else:
-        console.print(
-            f"\n[dim]Skipping AI recommendations ({ai_config.api_key_env} not set)[/dim]"
+        reason = (
+            "`claude` CLI not found"
+            if ai_config.provider == AIProvider.CLAUDE_CLI
+            else f"{ai_config.api_key_env} not set"
         )
+        console.print(f"\n[dim]Skipping AI recommendations ({reason})[/dim]")
 
     # Step 5: Interactive source selection
     selected = select_sources(preset_sources, ai_sources)

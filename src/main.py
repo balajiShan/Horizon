@@ -112,6 +112,11 @@ def main():
         if config.ai.provider == AIProvider.OPENAI_CHATGPT:
             from .ai.chatgpt_auth import MANAGE_USAGE_URL
             console.print(f"Using ChatGPT plan. Manage usage: {MANAGE_USAGE_URL}")
+        elif config.ai.provider == AIProvider.CLAUDE_CLI:
+            console.print(
+                f"Using the Claude CLI ({config.ai.model}) on your Claude subscription; "
+                "ai.temperature and ai.max_tokens are not applied."
+            )
 
         # Config value and CLI override meet here. The orchestrator receives the int.
         try:

@@ -61,9 +61,15 @@
   #cfgStatus.err { color:var(--bad); } #cfgStatus.ok { color:var(--good); }
   .help { margin-top:12px; } .help p { font-size:13px; } code { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
   #tabPosts[hidden], #tabConfig[hidden] { display:none; }
-  .subtabs { display:flex; gap:8px; margin-bottom:12px; }
-  .subtab { background:var(--card); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:5px 16px; }
-  .subtab.on { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  .aibox { margin-bottom:14px; }
+  .aibox h2 { font-size:16px; margin:0 0 4px; }
+  .aibox .bar { margin-bottom:6px; }
+  .aibox label { display:inline-flex; align-items:center; gap:6px; }
+  #aiHint, #aiStatus { white-space:pre-wrap; font-size:13px; color:var(--muted); min-height:20px; margin:2px 0; }
+  #aiHint.ok, #aiStatus.ok { color:var(--good); } #aiHint.err, #aiStatus.err { color:var(--bad); } #aiHint.warn { color:var(--warn); }
+  .subtabs { display:inline-flex; gap:0; border:1px solid var(--line); border-radius:999px; overflow:hidden; background:var(--bg); }
+  .subtab { background:transparent; color:var(--muted); border:0; border-radius:0; padding:4px 14px; }
+  .subtab.on { background:var(--accent); color:#fff; font-weight:600; }
   .subtab .n { opacity:.8; margin-left:6px; font-weight:400; }
   .field { display:flex; align-items:center; gap:8px; }
   details.multi { position:relative; }
@@ -78,21 +84,75 @@
   .panel label.opt .d { margin-left:auto; color:var(--muted); font-size:12px; }
   .panel .pfoot { display:flex; gap:6px; padding:6px 4px 2px; border-top:1px solid var(--line); margin-top:4px; }
   .panel .pfoot button { padding:2px 9px; font-size:12px; }
+  button.link { background:none; color:var(--accent); padding:2px 4px; font-size:13px; }
+  button.link:hover { text-decoration:underline; }
+  .bar.filters { position:sticky; z-index:15; }
+  .tagrow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .resultline { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:6px; }
+  .selall { display:flex; gap:6px; align-items:center; cursor:pointer; font-weight:600; color:var(--fg) !important; font-size:14px !important; }
+  .selall input { width:16px; height:16px; cursor:pointer; }
+  #status.ok, #status.err, #status.busy { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:29; max-width:min(720px, calc(100% - 24px));
+    background:var(--bg); padding:8px 14px; border:1px solid var(--line); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.3); margin:0; }
+  #status.err { border-color:var(--bad); } #status.ok { border-color:var(--good); } #status.busy { color:var(--fg); border-color:var(--accent); }
+  .top { display:flex; align-items:center; gap:10px; margin-bottom:8px; } .top h1 { margin:0; }
+  button.icon { background:transparent; color:var(--muted); border:1px solid var(--line); font-size:18px; line-height:1; padding:5px 10px; }
+  button.icon:hover { color:var(--fg); } button.icon.on { color:#fff; background:var(--accent); border-color:var(--accent); }
+  .chk { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+  .boardtabs { display:flex; align-items:flex-end; gap:2px; height:44px; overflow-x:auto; overflow-y:hidden; border-bottom:1px solid var(--line); margin-bottom:12px;
+    position:sticky; top:0; z-index:16; background:var(--bg); scrollbar-width:thin; }
+  .bar.filters { top:44px; }
+  .btab { display:flex; align-items:center; flex:none; max-width:230px; border:1px solid transparent; border-bottom:0; border-radius:8px 8px 0 0; color:var(--muted); margin-bottom:-1px; }
+  .btab:hover { background:var(--card); }
+  .btab.on { background:var(--card); border-color:var(--line); color:var(--fg); padding-bottom:1px; }
+  .btab .bt { background:transparent; color:inherit; padding:8px 6px 8px 14px; border-radius:0; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .btab.on .bt { font-weight:600; }
+  .btab .n { opacity:.7; margin-left:6px; font-size:12px; font-weight:400; }
+  .btab .x { background:transparent; color:var(--muted); font-size:15px; line-height:1; padding:2px 7px; margin-right:6px; border-radius:50%; visibility:hidden; }
+  .btab:hover .x, .btab.on .x { visibility:visible; } .btab .x:hover { background:var(--line); color:var(--fg); }
+  .btab input { font:inherit; width:150px; margin:4px 6px 4px 8px; padding:3px 6px; }
+  .btab.drop { background:color-mix(in srgb, var(--accent) 25%, var(--bg)); outline:2px dashed var(--accent); }
+  .btab.dragging { opacity:.4; }
+  body.dragging-posts .btab:not(.on):not([data-board=""]) { outline:1px dashed var(--accent); }
+  button.addtab { flex:none; background:transparent; color:var(--muted); font-size:18px; line-height:1; padding:4px 10px; margin:0 0 6px 4px; border-radius:6px; }
+  button.addtab:hover { background:var(--card); color:var(--fg); }
+  .bchips { display:flex; flex-wrap:wrap; gap:6px; }
+  button.bchip { font-size:12px; color:var(--accent); background:transparent; border:1px solid var(--line); border-radius:6px; padding:0 7px; line-height:1.6; }
+  button.bchip:hover { border-color:var(--accent); }
+  details.menu .panel button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px; }
+  details.menu .panel hr { border:0; border-top:1px solid var(--line); margin:4px 0; width:100%; }
+  .card { cursor:pointer; transition:border-color .1s; }
+  .card:hover { border-color:var(--muted); }
+  .card.selected, .card.selected:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--card)); }
+  .card:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .actionbar { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:30; display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+    width:min(960px, calc(100% - 24px)); padding:10px 14px; background:var(--bg); border:1px solid var(--accent); border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,.3); }
+  .actionbar .count { font-weight:600; }
+  .actionbar .grp { display:inline-flex; align-items:center; gap:6px; }
+  .actionbar .grp label { font-size:12px; color:var(--muted); }
+  main { padding-bottom:90px; }
+  details.menu { position:relative; }
+  details.menu > summary { list-style:none; cursor:pointer; font-size:12px; color:var(--accent); border:1px solid var(--line); border-radius:6px; padding:2px 9px; user-select:none; }
+  details.menu > summary::-webkit-details-marker { display:none; }
+  details.menu[open] > summary { border-color:var(--accent); }
+  details.menu .panel { min-width:150px; top:auto; bottom:calc(100% + 4px); display:flex; flex-direction:column; gap:2px; }
+  details.menu .panel button { text-align:left; background:transparent; color:var(--fg); padding:5px 8px; font-size:13px; }
+  details.menu .panel button:hover { background:var(--card); }
   .empty { padding:32px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:10px; grid-column:1/-1; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Horizon Pick <span id="total" class="pill lo"></span></h1>
-
-  <nav class="tabs" role="tablist">
-    <button class="tab on" id="tabPostsBtn" role="tab" aria-selected="true">Posts</button>
-    <button class="tab" id="tabConfigBtn" role="tab" aria-selected="false">Configuration</button>
-  </nav>
+  <header class="top">
+    <h1>Horizon Pick <span id="total" class="pill lo"></span></h1>
+    <span class="spacer"></span>
+    <button class="icon" id="gearBtn" title="Configuration" aria-label="Configuration" aria-pressed="false">⚙</button>
+  </header>
 
   <div id="tabPosts">
 
-  <div class="bar">
+  <div class="boardtabs" id="boardTabs" role="tablist" aria-label="Inbox and focus boards"></div>
+
+  <div class="bar" id="fetchBar">
     <label>Hours <input id="hours" type="number" min="1" max="168" value="6" style="width:70px"></label>
     <div class="field">
       <span class="muted">Sources</span>
@@ -104,48 +164,52 @@
     <button id="fetchBtn">Fetch new titles</button>
   </div>
 
-  <div class="subtabs" id="viewTabs" role="tablist" aria-label="Which posts to show">
-    <button class="subtab on" data-view="no" role="tab" aria-selected="true">Active <span class="n" id="nActive">0</span></button>
-    <button class="subtab" data-view="yes" role="tab" aria-selected="false">Archived <span class="n" id="nArchived">0</span></button>
-  </div>
-
-  <div class="bar">
+  <div class="bar filters">
+    <div class="subtabs" id="viewTabs" role="tablist" aria-label="Which posts to show">
+      <button class="subtab on" data-view="no" role="tab" aria-selected="true">Active <span class="n" id="nActive">0</span></button>
+      <button class="subtab" data-view="yes" role="tab" aria-selected="false">Archived <span class="n" id="nArchived">0</span></button>
+    </div>
+    <input id="fQuery" type="search" placeholder="Search titles   ( / )" aria-label="Search titles" style="flex:1 1 220px;min-width:180px">
     <label>Show <select id="fStatus">
       <option value="all">all</option><option value="unscored">unscored</option>
       <option value="scored">scored</option><option value="stale">stale scores</option></select></label>
     <label>Source <select id="fSource"><option value="">all</option></select></label>
     <label>Seen <select id="fDays"><option value="">any time</option><option value="1">last day</option>
       <option value="7">last 7 days</option><option value="30">last 30 days</option></select></label>
+    <label>Score <select id="fMinScore"><option value="">any</option><option value="5">5+</option>
+      <option value="7">7+</option><option value="8">8+</option></select></label>
     <label>Sort <select id="fSort"><option value="newest">newest</option><option value="oldest">oldest</option>
       <option value="score">highest score</option></select></label>
-    <input id="fQuery" type="search" placeholder="search titles" style="width:170px">
+    <label class="chk" id="hideBoardedWrap" title="Posts you have added to a focus board are left out of the Inbox"><input type="checkbox" id="hideBoarded" checked> Hide posts on a board</label>
+    <button class="secondary" id="resetFilters" hidden>Reset filters</button>
   </div>
 
-  <div class="bar" id="tagBar" hidden>
-    <label>Tags</label>
-    <span class="tags" id="activeTags"></span>
-    <span class="spacer"></span>
-    <button class="secondary" id="clearTags">Clear tags</button>
-  </div>
-  <div class="bar" id="popular" hidden>
-    <label>Popular tags</label>
-    <span class="tags" id="popularTags"></span>
+  <div class="tagrow" id="tagBar" hidden>
+    <span class="muted">Tags</span>
+    <span class="tags" id="tagChips"></span>
+    <button class="link" id="tagMore" hidden></button>
+    <button class="link" id="clearTags" hidden>Clear tags</button>
   </div>
 
-  <div class="bar">
-    <button class="secondary" id="allBtn">Select shown</button>
-    <button class="secondary" id="noneBtn">Clear</button>
-    <span id="count" class="pill">0 selected</span>
-    <span class="spacer"></span>
-    <button class="secondary" id="archBtn">Archive selected</button>
-    <button id="scoreBtn">Score selected</button>
-    <label><input type="checkbox" id="force"> re-score</label>
-    <button id="sumBtn">Summarize selected</button>
-    <label><input type="checkbox" id="enrich"> enrich</label>
+  <div class="resultline">
+    <label class="selall"><input type="checkbox" id="selAll"> <span id="shownCount">0 shown</span></label>
+    <span class="muted" id="hint">Click a card to select it. Shift-click selects a range.</span>
   </div>
 
   <div id="status"></div>
   <div id="items" class="grid"></div>
+
+  <div class="actionbar" id="actionBar" hidden role="toolbar" aria-label="Actions for selected posts">
+    <span id="count" class="count">0 selected</span>
+    <button class="link" id="allBtn">Select all shown</button>
+    <button class="link" id="noneBtn">Clear</button>
+    <span class="spacer"></span>
+    <span id="boardMenuSlot"></span>
+    <button class="secondary" id="unboardBtn" hidden>Remove from board</button>
+    <span class="grp"><button id="scoreBtn">Score</button><label><input type="checkbox" id="force"> re-score</label></span>
+    <span class="grp"><button id="sumBtn">Summarize</button><label><input type="checkbox" id="enrich"> enrich</label></span>
+    <button class="secondary" id="archBtn">Archive</button>
+  </div>
 
   <section id="digest" hidden>
     <div class="dhead">
@@ -159,10 +223,27 @@
 
   <div id="tabConfig" hidden>
     <div class="bar">
+      <button class="secondary" id="cfgBack">← Back to posts</button>
       <span class="muted">Editing <code id="cfgPath"></code></span>
       <span class="spacer"></span>
       <span id="cfgDirty" class="pill stale" hidden>unsaved changes</span>
     </div>
+
+    <section class="aibox" aria-labelledby="aiTitle">
+      <h2 id="aiTitle">AI provider</h2>
+      <p class="muted" style="margin:0 0 8px">Which AI scores and summarizes your posts. Saving applies to your next score or summary.</p>
+      <div class="bar">
+        <label>Provider <select id="aiProvider" aria-label="AI provider"></select></label>
+        <label>Model <input id="aiModel" type="text" list="aiModels" style="width:210px" autocomplete="off" spellcheck="false"></label>
+        <datalist id="aiModels"></datalist>
+        <label id="aiKeyWrap" title="The name of the environment variable that holds your key, not the key itself">API key variable
+          <input id="aiKeyEnv" type="text" style="width:190px" autocomplete="off" spellcheck="false"></label>
+        <button id="aiSave">Save provider</button>
+        <button class="secondary" id="aiTest" title="Sends one tiny request through the saved provider">Test saved provider</button>
+      </div>
+      <div id="aiHint"></div>
+      <div id="aiStatus" role="status"></div>
+    </section>
 
     <div class="bar">
       <label>Add RSS feed</label>
@@ -197,7 +278,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { items: [], selected: new Set(), tags: new Map(), view: "no", busy: false };  // view: "no" = active, "yes" = archived
+const state = { items: [], selected: new Set(), tags: new Map(), view: "no", busy: false, boards: [], board: null, hideBoarded: true };  // view: "no" = active, "yes" = archived
 // tags below: key -> display label  // tags: key -> display label
 
 async function api(path, body) {
@@ -218,13 +299,29 @@ function el(tag, cls, text) {
   if (text !== undefined) e.textContent = text;
   return e;
 }
-function setStatus(text, kind = "") { const s = $("status"); s.textContent = text; s.className = kind; }
+let statusTimer;
+function setStatus(text, kind = "") {
+  const s = $("status"); s.textContent = text; s.className = text ? kind : "";
+  clearTimeout(statusTimer);
+  if (text && (kind === "ok" || kind === "err")) statusTimer = setTimeout(() => { if (s.textContent === text) setStatus(""); }, kind === "err" ? 12000 : 6000);
+}
 function setBusy(b, label) {
   state.busy = b;
-  for (const id of ["fetchBtn", "scoreBtn", "sumBtn"]) $(id).disabled = b;
-  if (b) setStatus(label + " … (this can take a while)");
+  for (const id of ["fetchBtn", "scoreBtn", "sumBtn", "archBtn", "unboardBtn"]) $(id).disabled = b;
+  if (b) setStatus(label + " … (this can take a while)", "busy");
 }
-function updateCount() { $("count").textContent = state.selected.size + " selected"; }
+function updateCount() {
+  const n = state.selected.size, vis = state.visible || [];
+  $("actionBar").hidden = n === 0;
+  $("count").textContent = n + " selected";
+  const allSel = vis.length > 0 && vis.every((i) => state.selected.has(i.seq));
+  $("allBtn").hidden = allSel;
+  $("allBtn").textContent = "Select all " + vis.length + " shown";
+  const box = $("selAll");
+  const inView = vis.filter((i) => state.selected.has(i.seq)).length;
+  box.checked = allSel; box.indeterminate = inView > 0 && !allSel;
+  $("shownCount").textContent = vis.length + " shown" + (state.items.length !== vis.length ? ` (of ${state.items.length})` : "");
+}
 function when(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -259,15 +356,19 @@ async function toggleTag(key, label) {
   state.tags.has(key) ? state.tags.delete(key) : state.tags.set(key, label);
   try { await loadItems(); window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { setStatus(e.message, "err"); }
 }
+const TAG_LIMIT = 12;
 function renderTagBars(facets) {
-  const bar = $("tagBar"), active = $("activeTags");
-  active.replaceChildren();
-  for (const [key, label] of state.tags) active.append(tagButton(label));
-  bar.hidden = state.tags.size === 0;
-
-  const pop = $("popularTags"); pop.replaceChildren();
-  for (const f of facets) pop.append(tagButton(f.tag, f.count));
-  $("popular").hidden = facets.length === 0;
+  state.facets = facets;
+  const chips = $("tagChips"); chips.replaceChildren();
+  for (const [, label] of state.tags) chips.append(tagButton(label));           // active first
+  const rest = facets.filter((f) => !state.tags.has(tagKey(f.tag)));
+  const shown = state.tagsExpanded ? rest : rest.slice(0, Math.max(0, TAG_LIMIT - state.tags.size));
+  for (const f of shown) chips.append(tagButton(f.tag, f.count));
+  const more = $("tagMore");
+  more.hidden = rest.length <= shown.length && !state.tagsExpanded;
+  more.textContent = state.tagsExpanded ? "Show fewer" : `+${rest.length - shown.length} more`;
+  $("clearTags").hidden = state.tags.size === 0;
+  $("tagBar").hidden = state.tags.size === 0 && facets.length === 0;
 }
 
 /* ---- posting: opens the platform's own compose window; you press Post there ---- */
@@ -291,12 +392,15 @@ function shareLinkedIn(it) {
                  : "Opened LinkedIn, but the draft could not be copied automatically. Use “Copy text” on the card.", ok ? "ok" : "err"));
 }
 function postButtons(it) {
-  const frag = document.createDocumentFragment();
-  const li = el("button", "secondary", "Post to LinkedIn"); li.addEventListener("click", () => shareLinkedIn(it));
-  const x = el("button", "secondary", "Post to X"); x.addEventListener("click", () => shareX(it));
-  const cp = el("button", "secondary", "Copy text"); cp.addEventListener("click", () => copyText(`${draftText(it)}${it.url ? "\n\n" + it.url : ""}`, cp));
-  frag.append(li, x, cp);
-  return frag;
+  const menu = el("details", "menu");
+  menu.append(el("summary", "", "Share ▾"));
+  const panel = el("div", "panel");
+  const item = (label, fn) => { const b = el("button", "", label); b.type = "button"; b.addEventListener("click", () => { menu.open = false; fn(b); }); panel.append(b); };
+  item("Post to LinkedIn", () => shareLinkedIn(it));
+  item("Post to X", () => shareX(it));
+  item("Copy text", () => copyText(`${draftText(it)}${it.url ? "\n\n" + it.url : ""}`).then((ok) => ok && setStatus("Copied.", "ok")));
+  menu.append(panel);
+  return menu;
 }
 
 /* ---- item cards ---- */
@@ -313,7 +417,7 @@ function scorePill(it) {
 function titleNode(it) {
   if (it.url) {
     const a = el("a", "ctitle", it.title);
-    a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.draggable = false;
     return a;
   }
   return el("span", "ctitle", it.title);
@@ -322,38 +426,111 @@ function itemCard(it) {
   const c = el("article", "card" + (state.selected.has(it.seq) ? " selected" : "") + (it.archived ? " archived" : ""));
 
   const top = el("div", "ctop");
-  const cb = el("input"); cb.type = "checkbox"; cb.checked = state.selected.has(it.seq);
-  cb.setAttribute("aria-label", "Select " + it.title);
-  cb.addEventListener("change", () => {
-    cb.checked ? state.selected.add(it.seq) : state.selected.delete(it.seq);
-    c.classList.toggle("selected", cb.checked); updateCount();
+  c.tabIndex = 0; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", String(state.selected.has(it.seq)));
+  c.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && e.target === c) { e.preventDefault(); pickItem(it.seq, !state.selected.has(it.seq), e.shiftKey); } });
+  c.addEventListener("click", (e) => {
+    if (e.target.closest("a, button, summary, details, input, .tags") || window.getSelection().toString()) return;
+    pickItem(it.seq, !state.selected.has(it.seq), e.shiftKey);
   });
-  top.append(cb, titleNode(it), scorePill(it));
+  c.dataset.seq = it.seq;
+  c.draggable = true;
+  c.addEventListener("dragstart", (e) => {
+    const seqs = state.selected.has(it.seq) ? [...state.selected] : [it.seq];
+    e.dataTransfer.setData("application/x-horizon-seqs", JSON.stringify(seqs));
+    e.dataTransfer.setData("text/plain", it.title);
+    e.dataTransfer.effectAllowed = "copy";
+    document.body.classList.add("dragging-posts");
+  });
+  c.addEventListener("dragend", () => document.body.classList.remove("dragging-posts"));
+  top.append(titleNode(it), scorePill(it));
   c.append(top);
 
   c.append(el("div", "cmeta", [it.feed || it.source, it.published_at ? "published " + when(it.published_at) : "seen " + when(it.first_seen)].filter(Boolean).join(" · ")));
   const text = it.summary || it.excerpt;
   if (text) c.append(el("p", "csum" + (it.summary ? "" : " dim"), text));
   if (it.tags && it.tags.length) c.append(tagList(it.tags));
+  const here = (it.boards || []).map(boardById).filter((b) => b && b.id !== state.board);
+  if (here.length) {
+    const chips = el("div", "bchips");
+    for (const b of here) { const ch = el("button", "bchip", "▣ " + b.name); ch.type = "button"; ch.title = "Open this board"; ch.addEventListener("click", () => switchBoard(b.id)); chips.append(ch); }
+    c.append(chips);
+  }
 
   const foot = el("div", "cfoot");
   const arch = el("button", "secondary", it.archived ? "Unarchive" : "Archive");
   arch.addEventListener("click", () => setArchived([it.seq], !it.archived));
-  foot.append(arch, postButtons(it), el("span", "id", "#" + it.seq));
+  if (state.board === null) foot.append(arch);
+  foot.append(boardMenu(() => [it.seq], "Board ▾"), postButtons(it), el("span", "id", "#" + it.seq));
   c.append(foot);
   return c;
+}
+function visibleItems() {
+  const min = parseFloat($("fMinScore").value);
+  return isNaN(min) ? state.items : state.items.filter((i) => typeof i.score === "number" && i.score >= min);
+}
+function pickItem(seq, on, range) {
+  const vis = state.visible, idx = vis.findIndex((i) => i.seq === seq);
+  const from = state.anchor === undefined ? -1 : vis.findIndex((i) => i.seq === state.anchor);
+  const seqs = range && from >= 0 && idx >= 0 ? vis.slice(Math.min(from, idx), Math.max(from, idx) + 1).map((i) => i.seq) : [seq];
+  for (const s of seqs) on ? state.selected.add(s) : state.selected.delete(s);
+  state.anchor = seq;
+  for (const card of document.querySelectorAll("#items .card")) {
+    const sel = state.selected.has(Number(card.dataset.seq));
+    card.classList.toggle("selected", sel);
+    card.setAttribute("aria-checked", String(sel));
+  }
+  updateCount();
 }
 function renderItems() {
   const box = $("items");
   box.replaceChildren();
-  if (!state.items.length) box.append(el("div", "empty", "Nothing to show here."));
-  for (const it of state.items) box.append(itemCard(it));
+  state.visible = visibleItems();
+  const gone = new Set(state.items.map((i) => i.seq));
+  for (const s of [...state.selected]) if (!gone.has(s)) state.selected.delete(s);   // dropped by a filter: no hidden selections
+  for (const s of [...state.selected]) if (!state.visible.some((i) => i.seq === s)) state.selected.delete(s);
+  if (!state.visible.length) {
+    box.append(el("div", "empty", state.board !== null && !state.items.length && !filtersDirty()
+      ? "This board is empty. In the Inbox, select posts and choose “Add to board”, or drag a card onto this tab."
+      : "Nothing to show here." + (state.board === null && state.hideBoarded && state.boards.some((b) => b.count) ? " Posts already on a board are hidden." : "")));
+  }
+  for (const it of state.visible) box.append(itemCard(it));
   updateCount();
+  updateResetButton();
+}
+
+const FILTER_KEY = "horizonPickFilters", FILTER_IDS = ["fStatus", "fDays", "fSort", "fMinScore"];
+const FILTER_DEFAULTS = { fStatus: "all", fDays: "", fSort: "newest", fMinScore: "" };
+function filtersDirty() {
+  return FILTER_IDS.some((id) => $(id).value !== FILTER_DEFAULTS[id]) || $("fSource").value || $("fQuery").value.trim() || state.tags.size > 0;
+}
+function updateResetButton() { $("resetFilters").hidden = !filtersDirty(); }
+function saveFilters() {
+  try { localStorage.setItem(FILTER_KEY, JSON.stringify(Object.fromEntries([...FILTER_IDS, "fSource"].map((id) => [id, $(id).value])))); } catch (e) { /* fine */ }
+}
+function restoreFilters() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FILTER_KEY) || "null") || {};
+    for (const id of FILTER_IDS) if (saved[id] !== undefined && [...$(id).options].some((o) => o.value === saved[id])) $(id).value = saved[id];
+    state.pendingSource = saved.fSource || "";
+  } catch (e) { /* ignore */ }
+  try {
+    state.hideBoarded = localStorage.getItem("horizonPickHideBoarded") !== "0";
+    const b = parseInt(localStorage.getItem("horizonPickBoard") || "", 10);
+    state.board = Number.isInteger(b) ? b : null;
+  } catch (e) { /* ignore */ }
+  $("hideBoarded").checked = state.hideBoarded;
+  applyViewMode();
+}
+function resetFilters() {
+  Object.entries(FILTER_DEFAULTS).forEach(([id, v]) => ($(id).value = v));
+  $("fSource").value = ""; $("fQuery").value = ""; state.tags.clear();
+  saveFilters(); loadItems().catch((e) => setStatus(e.message, "err"));
 }
 
 function filterQuery() {
   const p = new URLSearchParams();
   p.set("status", $("fStatus").value); p.set("sort", $("fSort").value); p.set("archived", state.view);
+  if (state.board !== null) p.set("board", state.board); else if (state.hideBoarded) p.set("hide_boarded", "yes");
   if ($("fSource").value) p.set("source", $("fSource").value);
   if ($("fDays").value) p.set("days", $("fDays").value);
   if ($("fQuery").value.trim()) p.set("q", $("fQuery").value.trim());
@@ -363,16 +540,21 @@ function filterQuery() {
 async function loadItems() {
   const data = await api("/api/items?" + filterQuery());
   state.items = data.items;
+  state.boards = data.boards || [];
+  if (state.board !== null && !boardById(state.board)) { state.board = null; saveBoard(); applyViewMode(); return loadItems(); }
+  renderBoardTabs();
   $("total").textContent = data.total + " in store";
   $("nActive").textContent = data.counts.active; $("nArchived").textContent = data.counts.archived;
-  const sel = $("fSource"), keep = sel.value;
+  const sel = $("fSource"), keep = sel.value || state.pendingSource || "";
+  state.pendingSource = "";
   sel.replaceChildren(new Option("all", ""));
   for (const s of data.sources) sel.append(new Option(s, s));
   sel.value = data.sources.includes(keep) ? keep : "";
   renderTagBars(data.tag_facets || []);
   renderItems();
-  if (!data.items.length) setStatus(data.total ? "Nothing matches these filters." : "The store is empty. Fetch titles to begin.");
-  else if ($("status").className === "") setStatus("");
+  saveFilters();
+  if (!data.items.length) { if (state.board === null) setStatus(data.total ? "Nothing matches these filters." : "The store is empty. Fetch titles to begin."); else setStatus(""); }
+  else if (!["ok", "err", "busy"].includes($("status").className)) setStatus("");
 }
 async function setArchived(seqs, archived) {
   try {
@@ -387,6 +569,7 @@ async function setArchived(seqs, archived) {
 function digestCard(it) {
   const c = el("article", "card");
   const top = el("div", "ctop");
+  c.style.cursor = "default";
   top.append(titleNode(it));
   const sc = el("span", "pill score", it.score === null || it.score === undefined ? "n/a" : it.score.toFixed(1));
   sc.classList.add(it.score >= 7 ? "hi" : it.score >= 5 ? "mid" : "lo");
@@ -452,17 +635,31 @@ $("archBtn").addEventListener("click", () => {
   try { setArchived(chosen(), state.view !== "yes"); } catch (e) { setStatus(e.message, "err"); }
 });
 $("clearTags").addEventListener("click", () => { state.tags.clear(); loadItems().catch((e) => setStatus(e.message, "err")); });
+$("tagMore").addEventListener("click", () => { state.tagsExpanded = !state.tagsExpanded; renderTagBars(state.facets || []); });
+$("resetFilters").addEventListener("click", resetFilters);
 
 for (const id of ["fStatus", "fSource", "fDays", "fSort"]) {
   $(id).addEventListener("change", () => {
     loadItems().catch((e) => setStatus(e.message, "err"));
   });
 }
-let timer; $("fQuery").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => loadItems().catch((e) => setStatus(e.message, "err")), 250); });
+$("fMinScore").addEventListener("change", () => { saveFilters(); renderItems(); });   // client-side: no refetch needed
+let timer; $("fQuery").addEventListener("input", () => { clearTimeout(timer); updateResetButton(); timer = setTimeout(() => loadItems().catch((e) => setStatus(e.message, "err")), 250); });
 $("closeDigest").addEventListener("click", () => { $("digest").hidden = true; });
-$("allBtn").addEventListener("click", () => { state.items.forEach((i) => state.selected.add(i.seq)); renderItems(); });
+$("allBtn").addEventListener("click", () => { state.visible.forEach((i) => state.selected.add(i.seq)); renderItems(); });
 $("noneBtn").addEventListener("click", () => { state.selected.clear(); renderItems(); });
+$("selAll").addEventListener("change", (e) => { e.target.checked ? state.visible.forEach((i) => state.selected.add(i.seq)) : state.visible.forEach((i) => state.selected.delete(i.seq)); renderItems(); });
+document.addEventListener("click", (e) => { for (const d of document.querySelectorAll("details.menu[open]")) if (!d.contains(e.target)) d.open = false; });
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (e.key === "/" && !typing && !$("tabPosts").hidden) { e.preventDefault(); $("fQuery").focus(); }
+  else if (e.key === "Escape") {
+    if (typing) document.activeElement.blur();
+    else if (state.selected.size) { state.selected.clear(); renderItems(); }
+  }
+});
 
+restoreFilters();
 loadItems().catch((e) => setStatus(e.message, "err"));
 loadSources().catch((e) => { $("srcSummary").textContent = "unavailable"; setStatus(e.message, "err"); });
 
@@ -525,15 +722,152 @@ for (const b of document.querySelectorAll("#viewTabs .subtab")) {
   });
 }
 
-/* ---- tabs + configuration editor ---- */
+/* ---- focus boards: browser-style tabs ---- */
+const BOARD_KEY = "horizonPickBoard";
+const boardById = (id) => state.boards.find((b) => b.id === id);
+function saveBoard() { try { localStorage.setItem(BOARD_KEY, state.board === null ? "" : String(state.board)); } catch (e) { /* fine */ } }
+const dragSeqs = (e) => { try { return JSON.parse(e.dataTransfer.getData("application/x-horizon-seqs") || "null"); } catch (err) { return null; } };
+const dragHasPosts = (e) => [...(e.dataTransfer?.types || [])].includes("application/x-horizon-seqs");
+
+function applyViewMode() {
+  const inBoard = state.board !== null;
+  for (const id of ["viewTabs", "fetchBar", "hideBoardedWrap", "archBtn"]) $(id).hidden = inBoard;
+  $("unboardBtn").hidden = !inBoard;
+  $("hint").textContent = inBoard ? "Drag cards onto other tabs to add them there too." : "Click a card to select it. Shift-click selects a range. Drag a card onto a board tab to add it.";
+  renderBoardTabs();
+}
+function renderBoardTabs() {
+  const strip = $("boardTabs"); strip.replaceChildren();
+  const inbox = el("div", "btab" + (state.board === null ? " on" : "")); inbox.dataset.board = "";
+  const ib = el("button", "bt", "Inbox"); ib.type = "button"; ib.setAttribute("role", "tab"); ib.setAttribute("aria-selected", String(state.board === null));
+  ib.addEventListener("click", () => switchBoard(null)); inbox.append(ib); strip.append(inbox);
+
+  for (const b of state.boards) {
+    const tab = el("div", "btab" + (state.board === b.id ? " on" : "")); tab.dataset.board = b.id; tab.draggable = true;
+    const bt = el("button", "bt", b.name); bt.type = "button"; bt.title = b.name + " (double-click to rename)";
+    bt.setAttribute("role", "tab"); bt.setAttribute("aria-selected", String(state.board === b.id));
+    bt.append(el("span", "n", String(b.count)));
+    bt.addEventListener("click", () => switchBoard(b.id));
+    bt.addEventListener("dblclick", () => renameBoard(b.id));
+    const x = el("button", "x", "×"); x.type = "button"; x.title = "Delete this board (its posts are kept)"; x.setAttribute("aria-label", "Delete board " + b.name);
+    x.addEventListener("click", (e) => { e.stopPropagation(); deleteBoard(b.id); });
+    tab.append(bt, x);
+    tab.addEventListener("dragstart", (e) => { if (e.target !== tab) return; e.dataTransfer.setData("application/x-horizon-board", String(b.id)); e.dataTransfer.effectAllowed = "move"; tab.classList.add("dragging"); });
+    tab.addEventListener("dragend", () => tab.classList.remove("dragging"));
+    tab.addEventListener("dragover", (e) => { if (dragHasPosts(e) || [...e.dataTransfer.types].includes("application/x-horizon-board")) { e.preventDefault(); tab.classList.add("drop"); } });
+    tab.addEventListener("dragleave", () => tab.classList.remove("drop"));
+    tab.addEventListener("drop", (e) => {
+      e.preventDefault(); tab.classList.remove("drop");
+      const seqs = dragSeqs(e);
+      if (seqs) { document.body.classList.remove("dragging-posts"); return addToBoard(b.id, seqs); }
+      const from = parseInt(e.dataTransfer.getData("application/x-horizon-board"), 10);
+      if (from && from !== b.id) reorderBoards(from, b.id);
+    });
+    strip.append(tab);
+  }
+  const add = el("button", "addtab", "+"); add.type = "button"; add.title = "New focus board"; add.setAttribute("aria-label", "New focus board");
+  add.addEventListener("click", () => newBoard());
+  strip.append(add);
+  strip.querySelector(".btab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+async function switchBoard(id) {
+  if (state.board === id) return;
+  state.board = id; saveBoard(); state.selected.clear(); state.anchor = undefined;
+  applyViewMode();
+  try { await loadItems(); window.scrollTo({ top: 0 }); } catch (e) { setStatus(e.message, "err"); }
+}
+async function newBoard(seqs) {
+  try {
+    const r = await api("/api/boards/create", { name: "New board" });
+    state.boards = r.boards;
+    if (seqs && seqs.length) await api("/api/boards/add", { id: r.board.id, seqs });
+    state.selected.clear(); state.board = r.board.id; saveBoard(); applyViewMode();
+    await loadItems();
+    renameBoard(r.board.id);
+    if (seqs && seqs.length) setStatus(`Added ${seqs.length} post(s) to the new board. Name it, then press Enter.`, "ok");
+  } catch (e) { setStatus(e.message, "err"); }
+}
+function renameBoard(id) {
+  const tab = $("boardTabs").querySelector(`.btab[data-board="${id}"]`), b = boardById(id);
+  if (!tab || !b) return;
+  const input = el("input"); input.type = "text"; input.value = b.name; input.maxLength = 60; input.setAttribute("aria-label", "Board name");
+  tab.replaceChildren(input); tab.draggable = false; input.focus(); input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true;
+    const name = input.value.trim();
+    if (save && name && name !== b.name) {
+      try { const r = await api("/api/boards/rename", { id, name }); state.boards = r.boards; } catch (e) { setStatus(e.message, "err"); }
+    }
+    renderBoardTabs();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); });
+  input.addEventListener("blur", () => finish(true));
+}
+async function deleteBoard(id) {
+  const b = boardById(id); if (!b) return;
+  if (!confirm(`Delete the board “${b.name}”?\n\nIts ${b.count} post(s) are kept in the store and return to the Inbox.`)) return;
+  try {
+    const r = await api("/api/boards/delete", { id }); state.boards = r.boards;
+    if (state.board === id) { state.board = null; saveBoard(); state.selected.clear(); applyViewMode(); }
+    await loadItems();
+    setStatus(`Deleted board “${b.name}”.`, "ok");
+  } catch (e) { setStatus(e.message, "err"); }
+}
+async function reorderBoards(fromId, ontoId) {
+  const ids = state.boards.map((b) => b.id).filter((i) => i !== fromId);
+  ids.splice(ids.indexOf(ontoId), 0, fromId);
+  try { const r = await api("/api/boards/reorder", { ids }); state.boards = r.boards; renderBoardTabs(); } catch (e) { setStatus(e.message, "err"); }
+}
+async function addToBoard(id, seqs) {
+  const b = boardById(id);
+  try {
+    const r = await api("/api/boards/add", { id, seqs }); state.boards = r.boards;
+    seqs.forEach((s) => state.selected.delete(s));
+    await loadItems();
+    const dup = seqs.length - r.changed;
+    setStatus(`Added ${r.changed} to “${b ? b.name : "board"}”.` + (dup ? ` ${dup} already there.` : "")
+      + (state.board === null && state.hideBoarded && r.changed ? " They are hidden from the Inbox (untick “Hide posts on a board” to show them)." : ""), "ok");
+  } catch (e) { setStatus(e.message, "err"); }
+}
+function boardMenu(getSeqs, label) {
+  const d = el("details", "menu"); d.append(el("summary", "", label));
+  const panel = el("div", "panel"); d.append(panel);
+  d.addEventListener("toggle", () => {
+    if (!d.open) return;
+    panel.replaceChildren();
+    const item = (text, fn) => { const bt = el("button", "", text); bt.type = "button"; bt.addEventListener("click", () => { d.open = false; fn(); }); panel.append(bt); };
+    for (const b of state.boards) if (b.id !== state.board) item(`${b.name} (${b.count})`, () => addToBoard(b.id, getSeqs()));
+    if (state.boards.some((b) => b.id !== state.board)) panel.append(document.createElement("hr"));
+    item("＋ New board…", () => newBoard(getSeqs()));
+  });
+  return d;
+}
+$("boardMenuSlot").append(boardMenu(() => chosen(), "Add to board ▾"));
+$("unboardBtn").addEventListener("click", async () => {
+  try {
+    const seqs = chosen(), r = await api("/api/boards/remove", { id: state.board, seqs });
+    state.boards = r.boards; seqs.forEach((s) => state.selected.delete(s));
+    await loadItems(); setStatus(`Removed ${r.changed} from this board. They are still in your Inbox.`, "ok");
+  } catch (e) { setStatus(e.message, "err"); }
+});
+$("hideBoarded").addEventListener("change", (e) => {
+  state.hideBoarded = e.target.checked;
+  try { localStorage.setItem("horizonPickHideBoarded", state.hideBoarded ? "1" : "0"); } catch (err) { /* fine */ }
+  loadItems().catch((err) => setStatus(err.message, "err"));
+});
+window.addEventListener("dragend", () => document.body.classList.remove("dragging-posts"));
+
+/* ---- gear: configuration ---- */
 const cfg = { loaded: "", ready: false };
+const ai = { data: null };
 function showTab(name) {
   const config = name === "config";
   $("tabPosts").hidden = config; $("tabConfig").hidden = !config;
-  $("tabPostsBtn").classList.toggle("on", !config); $("tabConfigBtn").classList.toggle("on", config);
-  $("tabPostsBtn").setAttribute("aria-selected", String(!config)); $("tabConfigBtn").setAttribute("aria-selected", String(config));
+  $("gearBtn").classList.toggle("on", config); $("gearBtn").setAttribute("aria-pressed", String(config));
   history.replaceState(null, "", config ? "#config" : "#");
   if (config && !cfg.ready) loadConfig();
+  if (config && !ai.data) loadAi();
 }
 function cfgSay(text, kind = "") { const s = $("cfgStatus"); s.textContent = text; s.className = kind; }
 function cfgDirty() { $("cfgDirty").hidden = $("cfgText").value === cfg.loaded; }
@@ -550,19 +884,21 @@ function parseCfg() {
 async function cfgCall(dry) {
   return api("/api/config", { text: $("cfgText").value, dry_run: dry });
 }
-$("tabPostsBtn").addEventListener("click", () => showTab("posts"));
-$("tabConfigBtn").addEventListener("click", () => showTab("config"));
+$("gearBtn").addEventListener("click", () => showTab($("tabConfig").hidden ? "config" : "posts"));
+$("cfgBack").addEventListener("click", () => showTab("posts"));
 $("cfgText").addEventListener("input", cfgDirty);
 $("cfgValidate").addEventListener("click", async () => {
   try { await cfgCall(true); cfgSay("Valid: Horizon accepts this configuration.", "ok"); } catch (e) { cfgSay(e.message, "err"); }
 });
+async function saveConfig() {
+  const r = await cfgCall(false);
+  $("cfgText").value = r.text; cfg.loaded = r.text; cfgDirty();
+  loadSources().catch(() => {});
+  cfgSay("Saved." + (r.backup ? " Previous version kept as data/config-backups/" + r.backup + "." : "") + " It applies to your next fetch or score.", "ok");
+  return r;
+}
 $("cfgSave").addEventListener("click", async () => {
-  try {
-    const r = await cfgCall(false);
-    $("cfgText").value = r.text; cfg.loaded = r.text; cfgDirty();
-    loadSources().catch(() => {});
-    cfgSay("Saved." + (r.backup ? " Previous version kept as data/config-backups/" + r.backup + "." : "") + " It applies to your next fetch or score.", "ok");
-  } catch (e) { cfgSay(e.message, "err"); }
+  try { await saveConfig(); loadAi().catch(() => {}); } catch (e) { cfgSay(e.message, "err"); }
 });
 $("cfgFormat").addEventListener("click", () => {
   try { $("cfgText").value = JSON.stringify(parseCfg(), null, 2) + "\n"; cfgDirty(); cfgSay("Formatted.", "ok"); } catch (e) { cfgSay(e.message, "err"); }
@@ -585,6 +921,81 @@ $("addFeed").addEventListener("click", () => {
     $("cfgText").scrollTop = $("cfgText").scrollHeight;
   } catch (e) { cfgSay(e.message, "err"); }
 });
+/* ---- AI provider chooser (top of the configuration tab) ---- */
+function aiSay(text, kind = "") { const s = $("aiStatus"); s.textContent = text; s.className = kind; }
+const aiOption = (id) => ai.data.providers.find((p) => p.id === id);
+function aiRefreshHint() {
+  const p = aiOption($("aiProvider").value), env = ai.data.env_set;
+  let text = p.hint, kind = p.ready ? "ok" : p.ready === false ? "err" : "";
+  if (p.needs_key) {
+    const key = $("aiKeyEnv").value.trim(), names = [key, ...p.extra_env];
+    const missing = names.filter((n) => n && env[n] === "missing"), fake = names.filter((n) => n && env[n] === "placeholder");
+    const unknown = names.filter((n) => n && !(n in env));
+    if (!key) { text = "Enter the name of the environment variable that holds your key."; kind = "err"; }
+    else if (missing.length || fake.length) {
+      text = [missing.length && `Not set in your environment: ${missing.join(", ")}.`,
+              fake.length && `${fake.join(", ")} still holds the placeholder from .env.example.`,
+              "Put the real value in .env (no restart needed)."].filter(Boolean).join(" "); kind = "err";
+    }
+    else if (unknown.length) { text = `Can't check ${unknown.join(", ")} from here. Make sure it is in .env.`; kind = "warn"; }
+    else { text = `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} set in your environment.`; kind = "ok"; }
+  }
+  if (ai.data.chain) {
+    text += `\nA fallback chain (${ai.data.chain}) is set in your config. Saving here clears it so this choice takes effect.`;
+    if (kind === "ok") kind = "warn";
+  }
+  $("aiHint").textContent = text; $("aiHint").className = kind;
+}
+function aiSelectProvider(id) {
+  const p = aiOption(id), cur = ai.data.current, same = id === cur.provider;
+  $("aiModel").value = same ? cur.model : p.default_model;
+  $("aiKeyEnv").value = p.needs_key ? (same && cur.api_key_env ? cur.api_key_env : p.api_key_env) : "";
+  $("aiKeyWrap").hidden = !p.needs_key;
+  const list = $("aiModels"); list.replaceChildren();
+  for (const m of p.models) { const o = document.createElement("option"); o.value = m; list.append(o); }
+  aiRefreshHint();
+}
+async function loadAi() {
+  try {
+    const d = await api("/api/ai"); ai.data = d;
+    const sel = $("aiProvider"); sel.replaceChildren();
+    for (const p of d.providers) {
+      if (!p.selectable && p.id !== d.current.provider) continue;   // terminal-only setup
+      const o = document.createElement("option");
+      o.value = p.id; o.textContent = p.label + (p.ready ? "  ✓" : p.ready === false ? "  (not set up)" : "");
+      sel.append(o);
+    }
+    sel.value = d.current.provider;
+    aiSelectProvider(d.current.provider);
+  } catch (e) { aiSay(e.message, "err"); }
+}
+$("aiProvider").addEventListener("change", (e) => { aiSay(""); aiSelectProvider(e.target.value); });
+$("aiKeyEnv").addEventListener("input", aiRefreshHint);
+$("aiSave").addEventListener("click", async () => {
+  const btn = $("aiSave"); btn.disabled = true;
+  try {
+    if (!ai.data || !cfg.ready) throw new Error("Still loading the configuration. Try again in a moment.");
+    const wasDirty = $("cfgText").value !== cfg.loaded, p = aiOption($("aiProvider").value);
+    const r = await api("/api/ai/apply", {
+      text: $("cfgText").value, provider: p.id, model: $("aiModel").value, api_key_env: p.needs_key ? $("aiKeyEnv").value : "",
+    });
+    $("cfgText").value = r.text; cfgDirty();
+    if (wasDirty) { aiSay("Provider updated in the text below. You also have other unsaved edits there, so review the text and press Save.", "ok"); return; }
+    await saveConfig();
+    await loadAi();
+    aiSay(`Now using ${p.label}. Posts scored with a different provider or model show as stale until you score them again.`, "ok");
+  } catch (e) { aiSay(e.message, "err"); } finally { btn.disabled = false; }
+});
+$("aiTest").addEventListener("click", async () => {
+  const btn = $("aiTest"); btn.disabled = true; aiSay("Sending a tiny test request…");
+  try {
+    const cur = ai.data && ai.data.current;
+    const unsaved = cur && ($("aiProvider").value !== cur.provider || $("aiModel").value.trim() !== cur.model);
+    const r = await api("/api/ai/check", {});
+    aiSay(`Works: ${r.provider} (${r.model}) answered in ${r.seconds}s.` + (unsaved ? " This tested the saved provider, not the unsaved choice above." : ""), "ok");
+  } catch (e) { aiSay(e.message, "err"); } finally { btn.disabled = false; }
+});
+
 window.addEventListener("beforeunload", (e) => { if (cfg.ready && $("cfgText").value !== cfg.loaded) { e.preventDefault(); e.returnValue = ""; } });
 if (location.hash === "#config") showTab("config");
 </script>

@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,8 @@ from rich.console import Console
 from rich.table import Table
 
 from ._cli import add_log_level_argument
+from .ai.client import create_ai_client
+from .ai.provider_options import choose_provider, env_status, provider_options
 from .ai.summarizer import DailySummarizer
 from .mcp.errors import HorizonMcpError
 from .mcp.horizon_adapter import dicts_to_items, get_enabled_sources, items_to_dicts
@@ -284,6 +287,53 @@ class PickService(HorizonPipelineService):
         for old in sorted(backups.glob("config-*.json"))[: -self.KEEP_BACKUPS]:
             old.unlink(missing_ok=True)
         return {"saved": True, "backup": backup.name if backup.exists() else None, "text": body}
+
+    # -- AI provider chooser ---------------------------------------------------------------
+
+    def ai_options(self, config: Config | None = None) -> dict[str, Any]:
+        """The provider in use, every provider the UI offers, and which look ready to use."""
+        config = config or self._build_context(horizon_path=None, config_path=None, sources=None)[0].config
+        ai = config.ai
+        return {
+            "current": {"provider": ai.provider.value, "model": ai.model, "api_key_env": ai.api_key_env},
+            "chain": ai.provider_chain,
+            "providers": provider_options(ai.provider.value, ai.api_key_env),
+            "env_set": env_status(ai.api_key_env),
+        }
+
+    @classmethod
+    def apply_ai_choice(cls, text: str, provider: Any, model: Any, api_key_env: Any = None) -> str:
+        """Return the config text with its ``ai`` section switched. Nothing is written to disk."""
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno}).") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("The config must be a JSON object.")
+        section = parsed.get("ai")
+        parsed["ai"] = choose_provider(section if isinstance(section, dict) else {}, provider, model, api_key_env)
+        body = json.dumps(parsed, indent=2, ensure_ascii=False) + "\n"
+        cls.check_config_text(body)
+        return body
+
+    async def check_ai(self) -> dict[str, Any]:
+        """Send one tiny real request through the saved provider to confirm it works."""
+        ai = self._build_context(horizon_path=None, config_path=None, sources=None)[0].config.ai
+        client = create_ai_client(ai)
+        started = time.monotonic()
+        try:
+            await asyncio.wait_for(
+                client.complete('Reply with exactly this JSON and nothing else: {"ok": true}', "ping"),
+                timeout=120,
+            )
+        except asyncio.TimeoutError:
+            raise ValueError("The provider did not answer within 2 minutes.") from None
+        return {
+            "ok": True,
+            "provider": ai.provider.value,
+            "model": ai.model,
+            "seconds": round(time.monotonic() - started, 1),
+        }
 
     def read_digest(self, name: str) -> str:
         if not _DIGEST_NAME.match(name):

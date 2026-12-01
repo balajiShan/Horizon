@@ -594,6 +594,9 @@ def _create_single_client(config: AIConfig) -> AIClient:
     if config.provider == AIProvider.OPENAI_CHATGPT:
         from .chatgpt import ChatGPTClient
         return ChatGPTClient(config)
+    if config.provider == AIProvider.CLAUDE_CLI:
+        from .claude_cli import ClaudeCLIClient
+        return ClaudeCLIClient(config)
     if (
         config.provider == AIProvider.ANTHROPIC
         or _uses_anthropic_compatible_api(config)
@@ -714,7 +717,8 @@ def _create_chained_client(config: AIConfig) -> ChainedAIClient:
             provider=provider,
             model=(
                 config.model
-                if provider == config.provider and provider in {AIProvider.MINIMAX, AIProvider.OPENAI_CHATGPT}
+                if provider == config.provider
+                and provider in {AIProvider.MINIMAX, AIProvider.OPENAI_CHATGPT, AIProvider.CLAUDE_CLI}
                 else defaults.get("model", config.model)
             ),
             api_key_env=defaults.get("api_key_env", config.api_key_env),

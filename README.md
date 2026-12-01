@@ -180,6 +180,8 @@ The wizard asks about your interests (e.g. "LLM inference", "嵌入式", "web se
 
 Eligible ChatGPT subscribers can choose `openai-chatgpt` to use their plan through [Sign in with ChatGPT](docs/chatgpt.md), without an OpenAI API key.
 
+Claude Pro/Max subscribers can choose `claude-cli` to run scoring and summaries through the local `claude` CLI on their subscription instead of an API key (`"provider": "claude-cli", "model": "sonnet"`; see [AI Providers](docs/configuration.md#ai-providers)).
+
 **Option B: Manual configuration**
 
 ```bash

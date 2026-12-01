@@ -41,7 +41,22 @@ CREATE TABLE IF NOT EXISTS items (
 );
 CREATE INDEX IF NOT EXISTS items_url_key ON items(url_key);
 CREATE INDEX IF NOT EXISTS items_first_seen ON items(first_seen);
+CREATE TABLE IF NOT EXISTS boards (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    position   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS board_items (
+    board_id INTEGER NOT NULL,
+    seq      INTEGER NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (board_id, seq)
+);
+CREATE INDEX IF NOT EXISTS board_items_seq ON board_items(seq);
 """
+
+MAX_BOARD_NAME = 60
 
 SORTS = {
     "newest": "first_seen DESC, seq DESC",
@@ -153,8 +168,79 @@ class PickStore:
     def delete_unscored_older_than(self, days: int) -> int:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
         with self._conn() as conn:
-            cur = conn.execute("DELETE FROM items WHERE scored_json IS NULL AND first_seen < ?", (cutoff,))
+            # Posts pinned to a focus board are never purged.
+            cur = conn.execute(
+                "DELETE FROM items WHERE scored_json IS NULL AND first_seen < ?"
+                " AND seq NOT IN (SELECT seq FROM board_items)",
+                (cutoff,),
+            )
             return cur.rowcount
+
+    # -- focus boards ----------------------------------------------------------
+
+    @staticmethod
+    def _board_name(name: str) -> str:
+        name = " ".join(str(name).split())
+        if not name:
+            raise ValueError("Give the board a name.")
+        if len(name) > MAX_BOARD_NAME:
+            raise ValueError(f"Board names are at most {MAX_BOARD_NAME} characters.")
+        return name
+
+    def list_boards(self) -> list[dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT b.id, b.name, (SELECT COUNT(*) FROM board_items bi WHERE bi.board_id = b.id) AS n"
+                " FROM boards b ORDER BY b.position, b.id"
+            ).fetchall()
+        return [{"id": r["id"], "name": r["name"], "count": r["n"]} for r in rows]
+
+    def create_board(self, name: str) -> dict[str, Any]:
+        name = self._board_name(name)
+        with self._conn() as conn:
+            pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM boards").fetchone()[0]
+            cur = conn.execute("INSERT INTO boards (name, position, created_at) VALUES (?,?,?)", (name, pos, _now()))
+            return {"id": cur.lastrowid, "name": name, "count": 0}
+
+    def rename_board(self, board_id: int, name: str) -> None:
+        name = self._board_name(name)
+        with self._conn() as conn:
+            if not conn.execute("UPDATE boards SET name = ? WHERE id = ?", (name, board_id)).rowcount:
+                raise ValueError("No such board.")
+
+    def delete_board(self, board_id: int) -> None:
+        """Removes the board only; the posts stay in the store."""
+        with self._conn() as conn:
+            conn.execute("DELETE FROM board_items WHERE board_id = ?", (board_id,))
+            if not conn.execute("DELETE FROM boards WHERE id = ?", (board_id,)).rowcount:
+                raise ValueError("No such board.")
+
+    def reorder_boards(self, ids: list[int]) -> None:
+        with self._conn() as conn:
+            for pos, board_id in enumerate(ids):
+                conn.execute("UPDATE boards SET position = ? WHERE id = ?", (pos, board_id))
+
+    def add_to_board(self, board_id: int, seqs: list[int]) -> int:
+        """Returns how many posts were newly added (posts already on the board are skipped)."""
+        now = _now()
+        with self._conn() as conn:
+            if not conn.execute("SELECT 1 FROM boards WHERE id = ?", (board_id,)).fetchone():
+                raise ValueError("No such board.")
+            marks = ",".join("?" * len(seqs))
+            valid = [r[0] for r in conn.execute(f"SELECT seq FROM items WHERE seq IN ({marks})", seqs)]
+            added = 0
+            for seq in valid:
+                added += conn.execute(
+                    "INSERT OR IGNORE INTO board_items (board_id, seq, added_at) VALUES (?,?,?)", (board_id, seq, now)
+                ).rowcount
+            return added
+
+    def remove_from_board(self, board_id: int, seqs: list[int]) -> int:
+        marks = ",".join("?" * len(seqs))
+        with self._conn() as conn:
+            return conn.execute(
+                f"DELETE FROM board_items WHERE board_id = ? AND seq IN ({marks})", [board_id, *seqs]
+            ).rowcount
 
     # -- reading ---------------------------------------------------------------
 
@@ -171,10 +257,23 @@ class PickStore:
         return normalize_tag(tag)
 
     def _filters(
-        self, signature: str, status: str, archived: str, source: str | None, days: int | None, query: str | None
+        self,
+        signature: str,
+        status: str,
+        archived: str,
+        source: str | None,
+        days: int | None,
+        query: str | None,
+        board: int | None = None,
+        hide_boarded: bool = False,
     ) -> tuple[list[str], list[Any]]:
         where: list[str] = []
         args: list[Any] = []
+        if board is not None:
+            where.append("seq IN (SELECT seq FROM board_items WHERE board_id = ?)")
+            args.append(board)
+        elif hide_boarded:
+            where.append("seq NOT IN (SELECT seq FROM board_items)")
         if status == "unscored":
             where.append("scored_json IS NULL")
         elif status == "scored":
@@ -212,8 +311,10 @@ class PickStore:
         tags: list[str] | None = None,
         sort: str = "newest",
         limit: int = 500,
+        board: int | None = None,
+        hide_boarded: bool = False,
     ) -> list[dict[str, Any]]:
-        where, args = self._filters(signature, status, archived, source, days, query)
+        where, args = self._filters(signature, status, archived, source, days, query, board, hide_boarded)
         for tag in tags or []:  # every chosen tag must be present (AND)
             where.append(
                 "EXISTS (SELECT 1 FROM json_each(items.scored_json, '$.processing.analysis.tags') AS t"
@@ -228,6 +329,17 @@ class PickStore:
             total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
             sources = [r[0] for r in conn.execute("SELECT DISTINCT source FROM items ORDER BY source")]
         out = [self.to_view(row, signature) for row in rows]
+        if out:
+            marks = ",".join("?" * len(out))
+            with self._conn() as conn:
+                member: dict[int, list[int]] = {}
+                for seq, bid in conn.execute(
+                    f"SELECT seq, board_id FROM board_items WHERE seq IN ({marks}) ORDER BY board_id",
+                    [e["seq"] for e in out],
+                ):
+                    member.setdefault(seq, []).append(bid)
+            for entry in out:
+                entry["boards"] = member.get(entry["seq"], [])
         for entry in out:
             entry["total_in_store"] = total
             entry["all_sources"] = sources
@@ -243,9 +355,11 @@ class PickStore:
         days: int | None = None,
         query: str | None = None,
         limit: int = 24,
+        board: int | None = None,
+        hide_boarded: bool = False,
     ) -> list[dict[str, Any]]:
         """Most common tags among the articles matching the other filters (tag filters excluded)."""
-        where, args = self._filters(signature, status, archived, source, days, query)
+        where, args = self._filters(signature, status, archived, source, days, query, board, hide_boarded)
         where.append("scored_json IS NOT NULL")
         sql = "SELECT scored_json FROM items WHERE " + " AND ".join(where)
         counts: dict[str, int] = {}

@@ -346,3 +346,50 @@ def test_tag_variants_collapse_to_one_kebab_case_form(store):
     for variant in ("software-engineering", "Software Engineering", "software_engineering"):
         assert sorted(r["seq"] for r in store.list_items(signature="s", tags=[variant])) == [1, 2]
     assert store.tag_facets(signature="s")[0] == {"tag": "software-engineering", "key": "software-engineering", "count": 2}
+
+
+def test_boards_hold_posts_many_to_many_and_survive_archive(store):
+    store.upsert_items([item("a", "https://x.com/1"), item("b", "https://x.com/2"), item("c", "https://x.com/3")], "r")
+    sec = store.create_board("  Security  ")
+    dist = store.create_board("Distributed")
+    assert sec["name"] == "Security"
+
+    assert store.add_to_board(sec["id"], [1, 2]) == 2
+    assert store.add_to_board(sec["id"], [2, 99]) == 0  # already there / unknown post
+    store.add_to_board(dist["id"], [2])
+
+    store.set_archived([1], True)
+    on_board = store.list_items(signature="s", board=sec["id"], archived="any")
+    assert sorted(i["seq"] for i in on_board) == [1, 2]  # archived posts stay on the board
+    assert {i["seq"]: i["boards"] for i in on_board}[2] == [sec["id"], dist["id"]]
+
+    inbox = store.list_items(signature="s", archived="no", hide_boarded=True)
+    assert [i["seq"] for i in inbox] == [3]
+    assert len(store.list_items(signature="s", archived="no", hide_boarded=False)) == 2
+
+    assert [(b["name"], b["count"]) for b in store.list_boards()] == [("Security", 2), ("Distributed", 1)]
+    assert store.remove_from_board(sec["id"], [1]) == 1
+
+
+def test_board_rename_delete_reorder_and_validation(store):
+    a, b = store.create_board("A"), store.create_board("B")
+    store.reorder_boards([b["id"], a["id"]])
+    assert [x["name"] for x in store.list_boards()] == ["B", "A"]
+    store.rename_board(a["id"], "Alpha")
+    with pytest.raises(ValueError):
+        store.create_board("   ")
+    with pytest.raises(ValueError):
+        store.rename_board(999, "x")
+    store.upsert_items([item("a", "https://x.com/1")], "r")
+    store.add_to_board(a["id"], [1])
+    store.delete_board(a["id"])
+    assert [x["name"] for x in store.list_boards()] == ["B"]
+    assert len(store.list_items(signature="s", archived="any")) == 1  # the post itself survives
+
+
+def test_retention_purge_spares_posts_on_a_board(store):
+    store.upsert_items([item("a", "https://x.com/1"), item("b", "https://x.com/2")], "r", seen_at="2020-01-01T00:00:00+00:00")
+    board = store.create_board("Keep")
+    store.add_to_board(board["id"], [1])
+    assert store.delete_unscored_older_than(30) == 1
+    assert [i["seq"] for i in store.list_items(signature="s", archived="any")] == [1]

@@ -112,6 +112,14 @@ rules, and block tool permissions.
 
 Configure which AI model analyzes and enriches your content.
 
+You can switch providers without editing JSON: run `uv run horizon-pick-ui`, open
+the ⚙ tab, and use the **AI provider** box. It lists each provider with whether its
+key (or the `claude` CLI) is available, saves through the same validated,
+backed-up path as the JSON editor below it, and has a **Test saved provider**
+button that sends one tiny request. Switching provider resets `base_url` and
+`extra_body` (they belong to the old provider) and clears `provider_chain`. Posts
+scored by another provider or model show as stale until you score them again.
+
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.
 Run `uv run horizon-chatgpt login`, then select a model with
@@ -156,6 +164,49 @@ Common API key variable names:
   }
 }
 ```
+
+**Claude CLI (use your Claude subscription, no API key)**:
+
+If you already pay for Claude Pro or Max, the `claude-cli` provider runs scoring,
+summaries and enrichment through the local [Claude Code](https://docs.claude.com/en/docs/claude-code)
+CLI instead of a pay-per-token API key.
+
+```bash
+claude auth login      # one-time; skip if `claude` is already signed in
+```
+
+```json
+{
+  "ai": {
+    "provider": "claude-cli",
+    "model": "sonnet",
+    "analysis_concurrency": 2
+  }
+}
+```
+
+- `model` is passed to `claude --model`: an alias (`sonnet`, `opus`, `haiku`) or a
+  full model name. It is required; `api_key_env` can be left out (it is ignored).
+- Each AI call starts one headless `claude -p` process (roughly 3–5 seconds of
+  start-up on top of the model time), with tools, slash commands, MCP servers and
+  session history disabled. Keep `analysis_concurrency` and `enrichment_concurrency`
+  low (1–3) so a run does not burn through your subscription's usage window.
+- `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are removed from the environment
+  of the CLI process. Otherwise `claude -p` would authenticate with the key from
+  your `.env` and bill the API account instead of your subscription.
+- `temperature`, `max_tokens`, `base_url` and `extra_body` do not apply: the CLI
+  exposes no such options, so `base_url` and `extra_body` are rejected.
+- If you hit the subscription usage limit, or `claude` is not signed in, Horizon
+  stops AI work with a clear message instead of retrying every item.
+- Set `HORIZON_CLAUDE_CLI` to the full path of the binary when `claude` is not on
+  `PATH`, and `HORIZON_CLAUDE_CLI_TIMEOUT` (seconds, default 300) to change the
+  per-call timeout.
+- It works inside `provider_chain` too, for example
+  `"provider_chain": "claude-cli,openai"`. Transient failures (timeouts, rate
+  limits, overloads) fall back to the next provider; a missing login or reached
+  usage limit stops the run.
+- Claude Code's subscription terms govern this usage; check your plan's limits
+  before pointing a high-volume run at it.
 
 For Anthropic, Azure OpenAI, and OpenAI-compatible APIs, Horizon retries without `temperature` when the
 model explicitly rejects it, then omits it for the rest of that client's lifetime.
