@@ -49,10 +49,6 @@
   details summary { cursor:pointer; color:var(--muted); font-size:12px; }
   details p { margin:6px 0 0; color:var(--muted); font-size:12px; }
 
-  #digest { margin-top:24px; } #digest[hidden] { display:none; }
-  .dhead { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-start; justify-content:space-between; margin-bottom:12px; }
-  .dhead h2 { font-size:18px; margin:0; }
-  #rawWrap { margin-top:14px; } #rawWrap pre { margin:8px 0 0; padding:12px; background:var(--card); border:1px solid var(--line); border-radius:8px; white-space:pre-wrap; word-break:break-word; font-size:13px; }
   .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:14px; }
   .tab { background:transparent; color:var(--muted); border:0; border-bottom:2px solid transparent; border-radius:0; padding:8px 14px; }
   .tab.on { color:var(--fg); border-bottom-color:var(--accent); font-weight:600; }
@@ -207,18 +203,9 @@
     <span id="boardMenuSlot"></span>
     <button class="secondary" id="unboardBtn" hidden>Remove from board</button>
     <span class="grp"><button id="scoreBtn">Score</button><label><input type="checkbox" id="force"> re-score</label></span>
-    <span class="grp"><button id="sumBtn">Summarize</button><label><input type="checkbox" id="enrich"> enrich</label></span>
     <button class="secondary" id="archBtn">Archive</button>
   </div>
 
-  <section id="digest" hidden>
-    <div class="dhead">
-      <div><h2 id="dTitle"></h2><div id="dMeta" class="muted"></div></div>
-      <div><button class="secondary" id="copyMd">Copy markdown</button> <button class="secondary" id="closeDigest">Close</button></div>
-    </div>
-    <div id="cards" class="grid"></div>
-    <details id="rawWrap"><summary class="muted">Raw markdown</summary><pre id="raw"></pre></details>
-  </section>
   </div><!-- /tabPosts -->
 
   <div id="tabConfig" hidden>
@@ -231,7 +218,7 @@
 
     <section class="aibox" aria-labelledby="aiTitle">
       <h2 id="aiTitle">AI provider</h2>
-      <p class="muted" style="margin:0 0 8px">Which AI scores and summarizes your posts. Saving applies to your next score or summary.</p>
+      <p class="muted" style="margin:0 0 8px">Which AI scores your posts. Saving applies to your next score.</p>
       <div class="bar">
         <label>Provider <select id="aiProvider" aria-label="AI provider"></select></label>
         <label>Model <input id="aiModel" type="text" list="aiModels" style="width:210px" autocomplete="off" spellcheck="false"></label>
@@ -266,7 +253,7 @@
     <details class="help">
       <summary>Where do I put my interests and topics?</summary>
       <p>Not in this file. This file controls <b>where posts come from</b> (<code>sources</code>), <b>which AI model</b> runs
-      (<code>ai</code>), the <b>score cut-offs</b> (<code>processing</code>) and the digest layout. What counts as interesting is
+      (<code>ai</code>), and the <b>score cut-offs</b> (<code>processing</code>). What counts as interesting is
       decided by the <b>profiles</b>: <code>profiles/&lt;name&gt;/analysis.md</code> is the scoring rubric the AI follows, and
       <code>match.md</code> says what content belongs to that profile. To score for your own niche, edit or add a profile, then
       point your sources at it with <code>"profile": "&lt;name&gt;"</code>.</p>
@@ -307,7 +294,7 @@ function setStatus(text, kind = "") {
 }
 function setBusy(b, label) {
   state.busy = b;
-  for (const id of ["fetchBtn", "scoreBtn", "sumBtn", "archBtn", "unboardBtn"]) $(id).disabled = b;
+  for (const id of ["fetchBtn", "scoreBtn", "archBtn", "unboardBtn"]) $(id).disabled = b;
   if (b) setStatus(label + " … (this can take a while)", "busy");
 }
 function updateCount() {
@@ -565,42 +552,6 @@ async function setArchived(seqs, archived) {
   } catch (e) { setStatus(e.message, "err"); }
 }
 
-/* ---- digests ---- */
-function digestCard(it) {
-  const c = el("article", "card");
-  const top = el("div", "ctop");
-  c.style.cursor = "default";
-  top.append(titleNode(it));
-  const sc = el("span", "pill score", it.score === null || it.score === undefined ? "n/a" : it.score.toFixed(1));
-  sc.classList.add(it.score >= 7 ? "hi" : it.score >= 5 ? "mid" : "lo");
-  top.append(sc); c.append(top);
-  c.append(el("div", "cmeta", [it.feed || it.source, when(it.published_at)].filter(Boolean).join(" · ")));
-  if (it.summary) c.append(el("p", "csum", it.summary));
-  if (it.tags && it.tags.length) c.append(tagList(it.tags));
-  const foot = el("div", "cfoot");
-  foot.append(postButtons(it), el("span", "id", "#" + it.seq));
-  c.append(foot);
-  return c;
-}
-async function showDigest(name) {
-  const { markdown, data } = await api("/api/digest/" + encodeURIComponent(name));
-  const box = $("cards"); box.replaceChildren();
-  if (data && data.items) {
-    const items = [...data.items].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-    $("dTitle").textContent = `Digest · ${items.length} item${items.length === 1 ? "" : "s"}`;
-    $("dMeta").textContent = [when(data.created_at), data.language, items.length ? "top score " + (items[0].score ?? "n/a") : ""].filter(Boolean).join(" · ");
-    for (const it of items) box.append(digestCard(it));
-  } else {
-    $("dTitle").textContent = "Digest";
-    $("dMeta").textContent = "Older digest: structured view not available, showing raw markdown below.";
-    $("rawWrap").open = true;
-  }
-  $("raw").textContent = markdown;
-  $("copyMd").onclick = () => copyText(markdown, $("copyMd"));
-  $("digest").hidden = false;
-  $("digest").scrollIntoView({ behavior: "smooth" });
-}
-
 /* ---- actions ---- */
 async function guarded(label, fn) {
   if (state.busy) return;
@@ -626,11 +577,6 @@ $("scoreBtn").addEventListener("click", () => guarded("Scoring", async () => {
   await loadItems();
   setStatus(`Scored ${r.scored_now}, skipped ${r.skipped} already scored.`, "ok");
 }));
-$("sumBtn").addEventListener("click", () => guarded("Summarizing", async () => {
-  const r = await api("/api/summarize", { seqs: chosen(), enrich: $("enrich").checked });
-  await showDigest(r.name);
-  setStatus(`Digest built from ${r.items} item(s).`, "ok");
-}));
 $("archBtn").addEventListener("click", () => {
   try { setArchived(chosen(), state.view !== "yes"); } catch (e) { setStatus(e.message, "err"); }
 });
@@ -645,7 +591,6 @@ for (const id of ["fStatus", "fSource", "fDays", "fSort"]) {
 }
 $("fMinScore").addEventListener("change", () => { saveFilters(); renderItems(); });   // client-side: no refetch needed
 let timer; $("fQuery").addEventListener("input", () => { clearTimeout(timer); updateResetButton(); timer = setTimeout(() => loadItems().catch((e) => setStatus(e.message, "err")), 250); });
-$("closeDigest").addEventListener("click", () => { $("digest").hidden = true; });
 $("allBtn").addEventListener("click", () => { state.visible.forEach((i) => state.selected.add(i.seq)); renderItems(); });
 $("noneBtn").addEventListener("click", () => { state.selected.clear(); renderItems(); });
 $("selAll").addEventListener("change", (e) => { e.target.checked ? state.visible.forEach((i) => state.selected.add(i.seq)) : state.visible.forEach((i) => state.selected.delete(i.seq)); renderItems(); });

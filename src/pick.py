@@ -1,9 +1,8 @@
-"""Pick-first workflow across all runs: fetch titles, score chosen items, summarize chosen items.
+"""Pick-first workflow across all runs: fetch titles, then score only the chosen items.
 
     horizon-pick fetch --hours 24          # fetch, add new articles to the store, list them
     horizon-pick list --status unscored    # browse the store (all runs together)
     horizon-pick score 12,15-18            # AI-score the chosen items (skips already scored)
-    horizon-pick summarize 12,15           # digest from only the chosen (scored) items
     horizon-pick import-runs               # one-off: import older data/mcp-runs/* into the store
 
 Item numbers are permanent store ids, not positions: #12 is the same article in every run.
@@ -18,7 +17,6 @@ import asyncio
 import hashlib
 import json
 import os
-import re
 import sys
 import tempfile
 import time
@@ -32,7 +30,6 @@ from rich.table import Table
 from ._cli import add_log_level_argument
 from .ai.client import create_ai_client
 from .ai.provider_options import choose_provider, env_status, provider_options
-from .ai.summarizer import DailySummarizer
 from .mcp.errors import HorizonMcpError
 from .mcp.horizon_adapter import dicts_to_items, get_enabled_sources, items_to_dicts
 from .mcp.service import HorizonPipelineService
@@ -41,7 +38,6 @@ from .storage.manager import _expand_env_vars
 from .pick_store import PickStore
 
 out = Console()
-_DIGEST_NAME = re.compile(r"^digest-[0-9T-]+-[A-Za-z0-9_-]{1,16}\.md$")
 
 
 def parse_selection(spec: str) -> list[int]:
@@ -71,7 +67,6 @@ class PickService(HorizonPipelineService):
         super().__init__(runs_root=runs_root, **kwargs)
         self.data_dir = self.runs_root.parent
         self.store = PickStore(self.data_dir / "pick.db")
-        self.digest_dir = self.data_dir / "pick-summaries"
 
     # -- scoring signature: changes when the model or any profile rubric changes ----------
 
@@ -144,74 +139,6 @@ class PickService(HorizonPipelineService):
         for item, dumped in zip(scored, items_to_dicts(scored)):
             self.store.save_scored(item.id, dumped, signature)
         return {"scored_now": len(scored), "skipped": skipped}
-
-    async def summarize_selected(
-        self, seqs: list[int], language: str | None, enrich: bool
-    ) -> dict[str, Any]:
-        import json
-
-        rows = self.store.get_many(seqs)
-        missing = sorted(set(seqs) - {r["seq"] for r in rows})
-        if missing:
-            raise ValueError(f"Unknown item number(s): {missing}")
-        unscored = [r["seq"] for r in rows if r["scored_json"] is None]
-        if unscored:
-            raise ValueError(f"Not scored yet: {unscored}. Score them first.")
-
-        ctx, _, _ = self._build_context(horizon_path=None, config_path=None, sources=None)
-        items = dicts_to_items([json.loads(r["scored_json"]) for r in rows])
-        if enrich:
-            result = await self._orchestrator(ctx).enrich_items(items)
-            if result.status == "failure":
-                out.print("[yellow]Enrichment failed; summarizing without it.[/yellow]")
-
-        language = language or ctx.config.ai.languages[0]
-        summarizer = DailySummarizer(
-            profile_names=self._profiles(ctx).names,
-            profile_order=ctx.config.digest.profile_order,
-        )
-        now = datetime.now(timezone.utc)
-        text = await summarizer.generate_summary(
-            items, now.strftime("%Y-%m-%d"), len(items), language=language
-        )
-        self.digest_dir.mkdir(parents=True, exist_ok=True)
-        name = f"digest-{now.strftime('%Y%m%dT%H%M%S')}-{language}.md"
-        (self.digest_dir / name).write_text(text, encoding="utf-8")
-        self._write_digest_data(name, rows, items, language, now)
-        return {"name": name, "path": str((self.digest_dir / name).resolve()), "items": len(items), "language": language}
-
-    def _write_digest_data(self, name: str, rows: list[Any], items: list[Any], language: str, now: datetime) -> None:
-        """Structured copy of a digest so the UI can render cards instead of raw markdown."""
-        import json
-
-        entries = []
-        for row, item in zip(rows, items):
-            analysis = item.processing.analysis if item.processing and item.processing.analysis else None
-            url = str(item.url)
-            entries.append(
-                {
-                    "seq": row["seq"],
-                    "title": item.title,
-                    "url": url if url.startswith(("http://", "https://")) else "",
-                    "source": item.source_type.value,
-                    "feed": (item.metadata or {}).get("feed_name") or "",
-                    "published_at": item.published_at.isoformat() if item.published_at else None,
-                    "score": analysis.score if analysis else None,
-                    "summary": analysis.summary if analysis else "",
-                    "reason": analysis.reason if analysis else "",
-                    "tags": list(analysis.tags) if analysis else [],
-                }
-            )
-        data = {"name": name, "created_at": now.isoformat(timespec="seconds"), "language": language, "items": entries}
-        (self.digest_dir / name.replace(".md", ".json")).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-
-    def read_digest_data(self, name: str) -> dict[str, Any] | None:
-        import json
-
-        if not _DIGEST_NAME.match(name):
-            raise ValueError("Invalid digest name")
-        path = self.digest_dir / name.replace(".md", ".json")
-        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
     def source_options(self, config: Config | None = None) -> list[dict[str, Any]]:
         """Every source type Horizon supports, with whether it is enabled in your config."""
@@ -335,10 +262,6 @@ class PickService(HorizonPipelineService):
             "seconds": round(time.monotonic() - started, 1),
         }
 
-    def read_digest(self, name: str) -> str:
-        if not _DIGEST_NAME.match(name):
-            raise ValueError("Invalid digest name")
-        return (self.digest_dir / name).read_text(encoding="utf-8")
 
 
 def print_items(rows: list[dict[str, Any]]) -> None:
@@ -377,11 +300,6 @@ def build_parser() -> argparse.ArgumentParser:
     score.add_argument("selection", help="Item numbers, e.g. 12,15-18")
     score.add_argument("--force", action="store_true", help="Re-score even if already scored")
 
-    summ = sub.add_parser("summarize", help="Digest from only the chosen (already scored) items")
-    summ.add_argument("selection", help="Item numbers, e.g. 12,15")
-    summ.add_argument("--language", help="Output language (default: first of ai.languages)")
-    summ.add_argument("--enrich", action="store_true", help="Add background enrichment (extra AI + web search)")
-
     sub.add_parser("import-runs", help="Import older data/mcp-runs/* into the store")
     return parser
 
@@ -405,9 +323,6 @@ async def run(args: argparse.Namespace) -> None:
     elif args.command == "score":
         r = await service.score_selected(parse_selection(args.selection), args.force)
         out.print(f"Scored {r['scored_now']}, skipped {r['skipped']} already scored (use --force to redo).")
-    elif args.command == "summarize":
-        r = await service.summarize_selected(parse_selection(args.selection), args.language, args.enrich)
-        out.print(f"Digest of {r['items']} item(s), language={r['language']}: {r['path']}")
     elif args.command == "import-runs":
         out.print(service.import_runs())
 

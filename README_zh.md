@@ -56,20 +56,6 @@
 <p align="center"><strong>终端输出</strong></p>
 <img src="docs/assets/terminal_log.png" alt="终端输出" />
 </td>
-<td width="50%" valign="top">
-<p align="center"><strong>飞书通知</strong></p>
-<img src="docs/assets/feishu_zh.png" alt="飞书通知" />
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<p align="center"><strong>邮件推送</strong></p>
-<img src="docs/assets/email.png" alt="邮件推送" />
-</td>
-<td width="50%" valign="top">
-<p align="center"><strong>微信推送</strong></p>
-<img src="docs/assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
-</td>
 </tr>
 </table>
 </details>
@@ -87,7 +73,7 @@
 - **🧩 新闻看背景，长文看方法** — 自定义摘要、背景、方案、启示等内容区块，修改 Markdown 提示词和 JSON 配置即可。
 - **💬 多看一层，再下判断** — 按需搜索背景、提炼社区讨论，读到标题之外的信息。
 - **⚖️ 留下刚好够读的量** — 限制日报总条数和各类内容的份额，让热门话题给其他兴趣留点位置。
-- **📬 在你习惯的地方读** — 生成中英双语日报，保存为 Markdown、发布到 Pages，或通过邮件和 Webhook 送达。
+- **📬 在你习惯的地方读** — 生成中英双语日报，保存为 Markdown、或发布到 Pages。
 
 ### 同一份日报，不同的读法
 
@@ -103,13 +89,13 @@
 
 ## 工作原理
 
-![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信和 Webhook 分发。](docs/assets/architecture.svg)
+![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再输出为 Markdown 和 Pages。](docs/assets/architecture.svg)
 
 [OmniGraffle 可编辑图源](docs/assets/architecture.graffle)
 
 **Profile 定义处理规则，运行配置掌握阅读偏好。** 每条内容路由到一个 Profile，完成分析、筛选和去重后，再为入选内容生成区块，按 Profile 分组渲染成日报。
 
-通过 CLI 运行完整流程，也可通过 [MCP](src/mcp/README.md) 让 AI 助手调用采集、分析和生成等阶段。
+通过 CLI 运行完整流程，也可使用本地 pick 界面挑选要评分的文章。
 
 ## 赞助
 
@@ -318,22 +304,18 @@ Horizon 支持通过多种方式发布和分发生成的日报：
 | 方式 | 作用 |
 |------|------|
 | **GitHub Pages 日报站点** | 将生成的 Markdown 复制到 `docs/`，通过 GitHub Pages 发布为每日更新的静态日报站点 |
-| **邮件订阅** | 通过 SMTP/IMAP 向订阅者发送日报，并自动处理订阅/退订请求 |
-| **Webhook 通知** | 在成功或失败时将结果推送到飞书、钉钉、Slack、Discord 或任意 Webhook 端点 |
-| **微信通知** | 通过 iLink Bot 推送日报；扫码登录后向机器人发一条消息即可连接，推送受微信回复额度限制 |
 
-投递配置见[配置指南](docs/configuration.md)。希望让 AI 助手调用流水线各阶段，可接入 **MCP Server**：[工具说明](src/mcp/README.md) · [客户端接入](src/mcp/integration.md)。
+配置见[配置指南](docs/configuration.md)。
 
 ## 文档
 
 | 文档 | 内容 |
 |------|------|
-| [配置指南](docs/configuration.md) | AI 模型、信息源、Profile、筛选、邮件、Webhook、微信、GitHub Pages 和 MCP 配置 |
+| [配置指南](docs/configuration.md) | AI 模型、信息源、Profile、筛选和 GitHub Pages 配置 |
 | [Profile 指南](docs/profiles.md) | 内置读法、自定义评分与内容区块、路由和工具权限 |
 | [评分机制](docs/scoring.md) | Horizon 如何评估和排序新闻 |
 | [抓取器](docs/scrapers.md) | 信息源抓取器说明和扩展细节 |
 | [内容提取器](docs/extractors.md) | RSS 信息源的全文提取 |
-| [MCP 工具](src/mcp/README.md) | MCP 客户端可调用的工具说明 |
 | [Agent Skill](docs/agent-skill.md) | 让 AI 助手配置、运行、定制、定时投递和扩展 Horizon |
 
 ## 项目状态

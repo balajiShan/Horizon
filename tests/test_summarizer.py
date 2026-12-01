@@ -60,84 +60,6 @@ def _make_item(idx: int) -> ContentItem:
     return item
 
 
-def test_generate_webhook_overview_lists_items_without_full_details():
-    summarizer = DailySummarizer()
-    items = [_make_item(1), _make_item(2)]
-
-    result = summarizer.generate_webhook_overview(
-        items,
-        date="2026-04-25",
-        total_fetched=10,
-        language="en",
-    )
-
-    assert "Selected 2 important items from 10 fetched items" in result
-    assert "1. [Important Item 1](https://example.com/items/1)" in result
-    assert "2. [Important Item 2](https://example.com/items/2)" in result
-    assert "Summary for item 1." not in result
-
-
-def test_generate_webhook_item_renders_single_item_detail():
-    summarizer = DailySummarizer()
-
-    result = summarizer.generate_webhook_item(
-        _make_item(1),
-        language="en",
-        index=1,
-        total=2,
-    )
-
-    assert result.startswith("Item 1/2")
-    assert "## [Important Item 1](https://example.com/items/1)" in result
-    assert "Summary for item 1." in result
-    assert "**Tags**: `#ai`, `#news`" in result
-
-
-def test_generate_webhook_item_includes_discussion_link_when_distinct():
-    summarizer = DailySummarizer()
-    item = _make_item(1)
-    item.metadata["discussion_url"] = "https://news.ycombinator.com/item?id=1"
-
-    result = summarizer.generate_webhook_item(
-        item,
-        language="en",
-        index=1,
-        total=1,
-    )
-
-    assert "tester · Apr 25, 08:00 · [Discussion](https://news.ycombinator.com/item?id=1)" in result
-
-
-def test_generate_webhook_item_omits_discussion_link_when_same_as_item_url():
-    summarizer = DailySummarizer()
-    item = _make_item(1)
-    item.metadata["discussion_url"] = item.url
-
-    result = summarizer.generate_webhook_item(
-        item,
-        language="en",
-        index=1,
-        total=1,
-    )
-
-    assert "[Discussion](https://example.com/items/1)" not in result
-
-
-def test_generate_webhook_item_uses_localized_discussion_label():
-    summarizer = DailySummarizer()
-    item = _make_item(1)
-    item.metadata["discussion_url"] = "https://www.reddit.com/r/python/comments/abc123/test/"
-
-    result = summarizer.generate_webhook_item(
-        item,
-        language="zh",
-        index=1,
-        total=1,
-    )
-
-    assert "[社区讨论](https://www.reddit.com/r/python/comments/abc123/test/)" in result
-
-
 def test_generate_summary_zh_uses_localized_selection_header_and_numeric_date():
     summarizer = DailySummarizer()
     item = _make_item(1)
@@ -294,32 +216,6 @@ def test_generate_summary_renders_non_primary_blog_sections_after_source():
     takeaway_index = result.index("**「Takeaway」** The durable lesson.")
     assert source_index < context_index < solution_index < takeaway_index
     assert "#### Background" not in result
-
-
-def test_generate_webhook_item_normalizes_existing_zh_artifact_to_simplified():
-    item = _make_item(1)
-    item.processing.artifacts["zh"] = ContentArtifact(
-        language="zh",
-        title="代理工作流更新",
-        blocks=[
-            ContentBlock(
-                id="background",
-                title="背景",
-                content="社群關注這項更新，並分享實際用量數據。",
-            )
-        ],
-    )
-
-    result = DailySummarizer().generate_webhook_item(
-        item,
-        language="zh",
-        index=1,
-        total=1,
-    )
-
-    assert "代理工作流更新" in result
-    assert "**「背景」** 社群关注这项更新，并分享实际用量数据。" in result
-    assert "關注" not in result
 
 
 def test_generate_summary_renumbers_interleaved_profiles_and_localizes_headings():

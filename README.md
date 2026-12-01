@@ -55,20 +55,6 @@
 <p align="center"><strong>Terminal Output</strong></p>
 <img src="docs/assets/terminal_log.png" alt="Terminal Output" />
 </td>
-<td width="50%" valign="top">
-<p align="center"><strong>Feishu Notification</strong></p>
-<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<p align="center"><strong>Email Delivery</strong></p>
-<img src="docs/assets/email.png" alt="Email Delivery" />
-</td>
-<td width="50%" valign="top">
-<p align="center"><strong>WeChat Delivery</strong></p>
-<img src="docs/assets/wechat.jpg" alt="Horizon briefing header, overview, and details in WeChat" />
-</td>
 </tr>
 </table>
 </details>
@@ -86,7 +72,7 @@ Your taste shapes what you read—and what you want from it. A news story calls 
 - **🧩 Give Every Read the Right Treatment** — Choose summaries, context, solutions, or takeaways with Markdown prompts and JSON block definitions.
 - **💬 Go Beyond the Headline** — Add web-researched background and community discussion where they help explain the story.
 - **⚖️ Make Room for All Your Interests** — Cap the briefing's length and each category's share so one busy topic doesn't crowd out the rest.
-- **📬 Read Where You Already Are** — Generate English and Chinese briefings as Markdown, publish to Pages, or deliver by email and webhook.
+- **📬 Read Where You Already Are** — Generate English and Chinese briefings as Markdown, or publish to Pages.
 
 ### One Briefing, Different Ways to Read
 
@@ -102,13 +88,13 @@ Assign a profile to a source, or let AI choose. Want a different take? Adapt an 
 
 ## How It Works
 
-![Horizon architecture: ten sources feed a profile-driven pipeline with history and web search tools, delivering to Markdown, Pages, email, WeChat, and webhooks.](docs/assets/architecture.svg)
+![Horizon architecture: ten sources feed a profile-driven pipeline with history and web search tools, delivering to Markdown and Pages.](docs/assets/architecture.svg)
 
 [Editable OmniGraffle source](docs/assets/architecture.graffle)
 
 **Profiles define the treatment; runtime settings reflect your reading preferences.** Each item routes to one profile. Analysis, filtering, and deduplication happen before enrichment, then the selected items become a briefing grouped by profile.
 
-Run the full pipeline through the CLI, or let an AI assistant call its stages through [MCP](src/mcp/README.md).
+Run the full pipeline through the CLI, or use the local pick UI to choose what gets scored.
 
 ## Agent Skill
 
@@ -325,16 +311,13 @@ Schedule Horizon with **GitHub Actions** using the [daily workflow template](.gi
 
 ## Where Your Briefing Goes
 
-Horizon can publish or deliver the generated briefing in several ways:
+Horizon can publish the generated briefing as:
 
 | Channel | What it does |
 |---------|--------------|
 | **GitHub Pages Daily Site** | Copies generated Markdown into `docs/` so GitHub Pages can publish a daily-updated briefing site |
-| **Email Subscription** | Sends the daily briefing to subscribers and handles subscribe/unsubscribe requests through SMTP/IMAP |
-| **Webhook Notification** | Pushes success or failure results to Feishu/Lark, DingTalk, Slack, Discord, or any custom webhook endpoint |
-| **WeChat Notification** | Sends briefings through iLink Bot after QR login and a message from you; WeChat reply limits apply |
 
-For delivery setup, see the [Configuration Guide](docs/configuration.md). To run pipeline stages from an AI assistant, use the **MCP Server**: [tools](src/mcp/README.md) · [client setup](src/mcp/integration.md).
+For setup, see the [Configuration Guide](docs/configuration.md).
 
 ## Supported By
 
@@ -352,12 +335,11 @@ Horizon is an open-source project maintained in spare time. If you'd like to sup
 
 | Guide | Description |
 |-------|-------------|
-| [Configuration](docs/configuration.md) | AI providers, sources, profiles, filtering, email, webhook, WeChat, GitHub Pages, and MCP setup |
+| [Configuration](docs/configuration.md) | AI providers, sources, profiles, filtering, and GitHub Pages |
 | [Processing Profiles](docs/profiles.md) | Profile routing, prompts, runtime filtering preferences, enrichment blocks, and tools |
 | [Scoring](docs/scoring.md) | How Horizon evaluates and ranks news items |
 | [Scrapers](docs/scrapers.md) | Source scraper details and extension notes |
 | [Extractors](docs/extractors.md) | Full article extraction for RSS sources |
-| [MCP Tools](src/mcp/README.md) | Tool reference for MCP-compatible clients |
 | [Agent Skill](docs/agent-skill.md) | Use an AI assistant to configure, run, customize, schedule, and extend Horizon |
 
 ## Project Status

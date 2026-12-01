@@ -557,54 +557,6 @@ class SourcesConfig(BaseModel):
     google_news: Optional[GoogleNewsConfig] = None
 
 
-class WebhookConfig(BaseModel):
-    """Webhook notification configuration."""
-
-    url_env: Optional[str] = (
-        None  # Environment variable name containing the webhook URL
-    )
-    request_body: Optional[Union[str, dict, list]] = (
-        None  # POST body: real JSON object or string with #{key} placeholders; if empty, will use GET
-    )
-    headers: Optional[str] = None  # Custom headers, "Key: Value" per line
-    delivery: Literal["summary", "summary_and_items"] = "summary"
-    overview_position: Literal["first", "last"] = "first"
-    platform: Literal["generic", "feishu", "lark", "dingtalk", "slack", "discord"] = "generic"
-    layout: Literal["markdown", "collapsible"] = "markdown"
-    fallback_layout: Literal["markdown", "collapsible"] = (
-        "markdown"  # Layout to use when the requested layout is unsupported
-    )
-    languages: Optional[List[str]] = (
-        None  # Optional language filter for webhook delivery; defaults to all AI languages
-    )
-    enabled: bool = False
-
-
-class WeChatConfig(BaseModel):
-    """Optional iLink delivery; credentials live in the data directory's session file."""
-
-    enabled: bool = False
-    languages: Optional[List[str]] = None
-    chunk_size: int = Field(default=4000, gt=0, le=4000)
-
-
-class EmailConfig(BaseModel):
-    """Email configuration for updates/subscriptions."""
-
-    imap_server: str
-    imap_port: int = 993
-    imap_enabled: bool = True
-    smtp_server: str
-    smtp_port: int = 465
-    smtp_username: Optional[str] = None
-    email_address: str
-    password_env: str = "EMAIL_PASSWORD"
-    sender_name: str = "Horizon Daily"
-    subscribe_keyword: str = "SUBSCRIBE"
-    unsubscribe_keyword: str = "UNSUBSCRIBE"
-    enabled: bool = False
-
-
 class CategoryGroupConfig(BaseModel):
     """A quota group containing one or more source categories."""
 
@@ -681,6 +633,9 @@ class DigestConfig(BaseModel):
         return value
 
 
+REMOVED_DELIVERY_SECTIONS = ("email", "webhook", "wechat")
+
+
 class Config(BaseModel):
     """Main configuration model."""
 
@@ -693,6 +648,23 @@ class Config(BaseModel):
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
     display: DisplayConfig = Field(default_factory=DisplayConfig)
     extractors: Dict[str, ExtractorConfig] = Field(default_factory=dict)
-    email: Optional[EmailConfig] = None
-    webhook: Optional[WebhookConfig] = None
-    wechat: Optional[WeChatConfig] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_removed_delivery_sections(cls, data: Any) -> Any:
+        """Email, webhook and WeChat delivery no longer exist.
+
+        Older config files still carry those sections (disabled), so they are ignored
+        rather than rejected. An enabled one fails loudly, because dropping it quietly
+        would stop a delivery the user believes is still running.
+        """
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        for name in REMOVED_DELIVERY_SECTIONS:
+            section = data.pop(name, None)
+            if isinstance(section, dict) and section.get("enabled"):
+                raise ValueError(
+                    f"{name} delivery is no longer supported; delete the '{name}' section from the config."
+                )
+        return data

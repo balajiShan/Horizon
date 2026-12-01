@@ -56,20 +56,6 @@
 <p align="center"><strong>ターミナル出力</strong></p>
 <img src="docs/assets/terminal_log.png" alt="Terminal Output" />
 </td>
-<td width="50%" valign="top">
-<p align="center"><strong>Feishu通知</strong></p>
-<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<p align="center"><strong>メール配信</strong></p>
-<img src="docs/assets/email.png" alt="Email Delivery" />
-</td>
-<td width="50%" valign="top">
-<p align="center"><strong>WeChat配信</strong></p>
-<img src="docs/assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
-</td>
 </tr>
 </table>
 </details>
@@ -87,7 +73,7 @@
 - **🧩 ニュースには背景を、技術記事には学びを** — MarkdownのプロンプトとJSONで、要約・背景・解決策・学びなどの出力を定義。
 - **💬 見出しの先まで読む** — 必要に応じてWebで背景を調べ、コミュニティの議論も読み解く。
 - **⚖️ 読み切れる量に整える** — 日報の総件数とカテゴリ別の枠を指定。話題の多い分野に、ほかの関心を埋もれさせない。
-- **📬 いつもの場所で読む** — 英語・中国語の日報をMarkdownに保存し、Pagesで公開、メールやWebhookで配信。
+- **📬 いつもの場所で読む** — 英語・中国語の日報をMarkdownに保存し、またはPagesで公開。
 
 ### ひとつの日報に、内容に合った読み方を
 
@@ -103,13 +89,13 @@
 
 ## 仕組み
 
-![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・Webhookで届けます。](docs/assets/architecture.svg)
+![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。MarkdownとPagesとして出力します。](docs/assets/architecture.svg)
 
 [編集可能なOmniGraffleファイル](docs/assets/architecture.graffle)
 
 **プロファイルで処理のルールを、実行設定で読書の好みを。** 各記事をひとつのプロファイルに振り分け、分析・選別・重複排除を経た記事に内容ブロックを生成。プロファイルごとにまとめて日報にします。
 
-CLIから全体を実行するほか、[MCP](src/mcp/README.md)を通じてAIアシスタントから収集・分析・生成などの各段階を呼び出せます。
+CLIから全体を実行するほか、ローカルのpick画面で採点する記事を選べます。
 
 ## Agent Skill
 
@@ -323,11 +309,8 @@ Horizonは、生成されたブリーフィングをいくつかの方法で公�
 | チャネル | 内容 |
 |---------|--------------|
 | **GitHub Pages 日次サイト** | 生成されたMarkdownを`docs/`にコピーし、GitHub Pagesが毎日更新されるブリーフィングサイトを公開できるようにします |
-| **メール購読** | 日次ブリーフィングを購読者に送信し、SMTP/IMAPを通じて購読・購読解除リクエストを処理します |
-| **Webhook通知** | 成功または失敗の結果をFeishu/Lark、DingTalk、Slack、Discord、または任意のカスタムWebhookエンドポイントへプッシュします |
-| **WeChat通知** | QRログイン後にボットへメッセージを送り、iLink Bot経由で日報を受信。WeChatの返信数制限が適用されます |
 
-配信の設定は[設定ガイド](docs/configuration.md)を参照してください。AIアシスタントから各段階を呼び出すには**MCPサーバー**を利用できます：[ツール一覧](src/mcp/README.md)・[クライアント設定](src/mcp/integration.md)。
+設定は[設定ガイド](docs/configuration.md)を参照してください。
 
 ## サポーター
 
@@ -345,12 +328,11 @@ Horizonは余暇に運営されているオープンソースプロジェクト�
 
 | ガイド | 説明 |
 |-------|-------------|
-| [設定](docs/configuration.md) | AIプロバイダー、情報源、処理プロファイル、フィルタリング、メール、webhook、WeChat、GitHub Pages、MCPのセットアップ |
+| [設定](docs/configuration.md) | AIプロバイダー、情報源、処理プロファイル、フィルタリング、GitHub Pagesのセットアップ |
 | [処理プロファイル](docs/profiles.md) | プロファイルの振り分け、プロンプト、実行時フィルター設定、エンリッチブロック、ツール |
 | [スコアリング](docs/scoring.md) | Horizonがニュース項目を評価・ランク付けする方法 |
 | [スクレイパー](docs/scrapers.md) | 情報源スクレイパーの詳細と拡張に関する注記 |
 | [コンテンツエクストラクター](docs/extractors.md) | RSS情報源の全文抽出 |
-| [MCPツール](src/mcp/README.md) | MCP互換クライアント向けのツールリファレンス |
 | [Agent Skill](docs/agent-skill.md) | AIアシスタントによるHorizonの設定、実行、カスタマイズ、定期配信、拡張 |
 
 ## プロジェクトの状況

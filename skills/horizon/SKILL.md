@@ -173,7 +173,7 @@ tests; use the existing model, registry, and public stage interfaces.
 | Source | `src/models.py` source types/config/registry; `src/scrapers/`; `src/orchestrator.py` fetching | Source tests, `test_category_wiring.py`, `test_fetch_reporting.py`, `test_mcp_adapter.py` |
 | Extractor | Config union in `src/models.py`; `src/extractors/` registry and implementation | `test_extractors_*.py`, `test_rss.py` |
 | Pipeline | Public stage methods in `src/orchestrator.py`; `src/mcp/service.py` | Affected stage tests and `test_mcp_service_smoke.py` |
-| Rendering/delivery | `src/ai/summarizer.py`; `src/services/` | Summarizer and relevant delivery tests |
+| Rendering | `src/ai/summarizer.py` | Summarizer tests |
 
 Run checks appropriate to the behavior changed using the repository's dev extra.
 For external adapters, mock HTTP/provider responses so regression tests work

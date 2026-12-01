@@ -14,9 +14,6 @@ from rich.console import Console
 from .console_icons import get_icons
 from .models import Config, ContentItem
 from .storage.manager import StorageManager, safe_output_path
-from .services.email import EmailManager
-from .services.webhook import WebhookNotifier
-from .services.wechat import WeChatNotifier
 from .scrapers.base import BaseScraper
 from .scrapers.github import GitHubScraper
 from .scrapers.hackernews import HackerNewsScraper
@@ -220,17 +217,6 @@ class HorizonOrchestrator:
                 if profile.id not in configured_profiles
             )
         self.profiles.validate_digest_references(config.digest)
-        self.email_manager = EmailManager(config.email, console=self.console) if config.email else None
-        self.webhook_notifier = (
-            WebhookNotifier(config.webhook, console=self.console, icons=self.icons)
-            if config.webhook and config.webhook.enabled
-            else None
-        )
-        self.wechat_notifier = (
-            WeChatNotifier(config.wechat, self.storage, console=self.console, icons=self.icons)
-            if config.wechat and config.wechat.enabled
-            else None
-        )
         self.last_fetch_report: Optional[FetchReport] = None
 
     @cached_property
@@ -248,16 +234,6 @@ class HorizonOrchestrator:
         self.console.print(
             f"[bold cyan]{self.icons['start']} Horizon - Starting aggregation...[/bold cyan]\n"
         )
-
-        # Check email subscriptions if configured
-        if (
-            self.email_manager
-            and self.config.email
-            and self.config.email.enabled
-            and self.config.email.imap_enabled
-        ):
-            self.console.print(f"{self.icons['email']} Checking for new email subscriptions...")
-            self.email_manager.check_subscriptions(self.storage)
 
         try:
             # 1. Determine time window
@@ -378,28 +354,6 @@ class HorizonOrchestrator:
                         f"{lang.upper()} summary to docs/: {e}[/yellow]\n"
                     )
 
-                # Send email if configured
-                if self.email_manager and self.config.email and self.config.email.enabled:
-                    self.console.print(
-                        f"{self.icons['email']} Sending {lang.upper()} email summary..."
-                    )
-                    subscribers = self.storage.load_subscribers()
-                    subject = f"Horizon Summary ({lang.upper()}) - {today}"
-                    self.email_manager.send_daily_summary(summary, subject, subscribers)
-
-                # Send webhook notification if configured
-                if self.webhook_notifier:
-                    await self.webhook_notifier.send_daily_summary(
-                        summary=summary,
-                        important_items=language_items,
-                        all_items_count=len(all_items),
-                        date=today,
-                        lang=lang,
-                        summarizer=summarizer,
-                    )
-                if self.wechat_notifier:
-                    await self.wechat_notifier.send_daily_summary(summary, lang)
-
             self.console.print(
                 f"[bold green]{self.icons['success']} "
                 "Horizon completed successfully![/bold green]"
@@ -423,18 +377,6 @@ class HorizonOrchestrator:
             self.console.print(
                 f"[bold red]{self.icons['error']} Error: {e}[/bold red]"
             )
-
-            # Send webhook failure notification if configured
-            if self.webhook_notifier:
-                await self.webhook_notifier.send_failure(
-                    date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    error_message=str(e),
-                )
-            if self.wechat_notifier:
-                await self.wechat_notifier.send_failure(
-                    date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    error_message=str(e),
-                )
 
             raise
 

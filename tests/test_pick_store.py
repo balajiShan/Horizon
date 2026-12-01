@@ -92,39 +92,6 @@ def test_parse_selection():
     json.dumps(parse_selection("1"))  # plain ints, JSON-safe
 
 
-def test_digest_data_sidecar_roundtrip(tmp_path):
-    from datetime import datetime, timezone
-
-    from src.models import ContentAnalysis, ContentItem, ProcessingResult, ClassificationResult
-    from src.pick import PickService
-
-    service = PickService(runs_root=tmp_path / "mcp-runs")
-    item = ContentItem(
-        id="rss:feed:1",
-        source_type="rss",
-        title="Rustc&#x27;s <b>solver</b>",
-        url="https://example.com/post",
-        published_at=datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc),
-        metadata={"feed_name": "Lobsters"},
-        processing=ProcessingResult(
-            classification=ClassificationResult(profile="tech-news", method="source_override"),
-            analysis=ContentAnalysis(score=7.0, reason="r", summary="sum", tags=["Rust"]),
-        ),
-    )
-    name = "digest-20261125T120000-en.md"
-    service.digest_dir.mkdir(parents=True)
-    (service.digest_dir / name).write_text("# md", encoding="utf-8")
-    service._write_digest_data(name, [{"seq": 4}], [item], "en", datetime(2026, 11, 25, tzinfo=timezone.utc))
-
-    data = service.read_digest_data(name)
-    entry = data["items"][0]
-    assert entry["seq"] == 4 and entry["score"] == 7.0 and entry["tags"] == ["rust"]
-    assert entry["feed"] == "Lobsters" and entry["title"] == "Rustc&#x27;s <b>solver</b>"  # stored raw; UI uses textContent
-    assert service.read_digest_data("digest-20261125T130000-en.md") is None  # older digest, no sidecar
-    with pytest.raises(ValueError):
-        service.read_digest_data("../../etc/passwd")
-
-
 def tagged(base: dict, tags: list[str], score: float = 5.0) -> dict:
     return {
         **base,

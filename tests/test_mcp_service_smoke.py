@@ -20,7 +20,6 @@ from src.models import (
 )
 from src.ai.summarizer import DailySummarizer
 from src.ai.enricher import EnrichmentBatchResult
-from src.mcp.server import hz_get_metrics
 from src.mcp.errors import HorizonMcpError
 from src.mcp.service import HorizonPipelineService
 from src.orchestrator import (
@@ -29,7 +28,6 @@ from src.orchestrator import (
     HorizonOrchestrator,
     SourceFetchOutcome,
 )
-from src.services.webhook import WebhookDeliveryResult, WebhookDeliveryStatus
 from src.processing import ProfileRegistry
 
 
@@ -128,19 +126,17 @@ def test_get_effective_config_can_filter_sources(tmp_path: Path) -> None:
     assert result["config"]["sources"]["rss"]
 
 
-def test_get_effective_config_redacts_expanded_query_and_header_secrets(
+def test_get_effective_config_redacts_expanded_query_and_body_secrets(
     tmp_path: Path, monkeypatch
 ) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     config = json.loads((repo_root / "data" / "config.example.json").read_text(encoding="utf-8"))
     config["sources"]["rss"][0]["url"] = "https://example.com/feed?key=${FEED_TOKEN}&view=full"
     config["sources"]["rss"][1]["url"] = "https://${URL_USER}:${URL_PASSWORD}@example.com/private"
-    config["webhook"]["headers"] = "Authorization: Bearer ${AUTH_TOKEN}\nX-Trace: useful"
-    config["webhook"]["request_body"] = {"api_key": "${BODY_KEY}", "message": "useful"}
+    config["ai"]["extra_body"] = {"api_key": "${BODY_KEY}", "message": "useful"}
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
     monkeypatch.setenv("FEED_TOKEN", "feed-secret")
-    monkeypatch.setenv("AUTH_TOKEN", "header-secret")
     monkeypatch.setenv("BODY_KEY", "body-secret")
     monkeypatch.setenv("URL_USER", "private-user")
     monkeypatch.setenv("URL_PASSWORD", "private-password")
@@ -151,7 +147,6 @@ def test_get_effective_config_redacts_expanded_query_and_header_secrets(
     rendered = json.dumps(result)
 
     assert "feed-secret" not in rendered
-    assert "header-secret" not in rendered
     assert "body-secret" not in rendered
     assert "private-user" not in rendered
     assert "private-password" not in rendered
@@ -159,19 +154,11 @@ def test_get_effective_config_redacts_expanded_query_and_header_secrets(
         "https://example.com/feed?key=%3Credacted%3E&view=full"
     )
     assert result["config"]["sources"]["rss"][1]["url"] == "https://<redacted>@example.com/private"
-    assert result["config"]["webhook"]["headers"] == "Authorization: <redacted>\nX-Trace: useful"
-    assert result["config"]["webhook"]["request_body"] == {
+    assert result["config"]["ai"]["extra_body"] == {
         "api_key": "<redacted>",
         "message": "useful",
     }
     assert result["config"]["ai"]["api_key_env"] == "OPENAI_API_KEY"
-
-
-def test_metrics_tool_smoke() -> None:
-    result = hz_get_metrics()
-
-    assert result["ok"] is True
-    assert result["tool"] == "hz_get_metrics"
 
 
 def test_fetch_items_uses_public_orchestrator_api(tmp_path: Path, monkeypatch) -> None:
@@ -683,39 +670,3 @@ def test_enrich_items_does_not_create_stage_when_all_items_fail(
     assert result["status"] == "failure"
     assert result["artifact"] is None
     assert service.run_store.has_stage("run-all-failed", "enriched") is False
-
-
-def test_send_webhook_reports_delivery_failure_truthfully(
-    tmp_path: Path, monkeypatch
-) -> None:
-    service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    webhook_config = SimpleNamespace(enabled=True)
-    monkeypatch.setattr(
-        service,
-        "_build_context",
-        lambda **kwargs: (
-            SimpleNamespace(config=SimpleNamespace(webhook=webhook_config)),
-            [],
-            [],
-        ),
-    )
-
-    class FakeNotifier:
-        def __init__(self, config, console) -> None:  # type: ignore[no-untyped-def]
-            assert config is webhook_config
-            assert console is service.console
-
-        async def notify(self, variables):  # type: ignore[no-untyped-def]
-            return WebhookDeliveryResult(
-                WebhookDeliveryStatus.PLATFORM_FAILURE,
-                status_code=200,
-                detail="platform rejected payload",
-            )
-
-    monkeypatch.setattr("src.mcp.service.WebhookNotifier", FakeNotifier)
-
-    result = asyncio.run(service.send_webhook(date="2026-04-24", summary="digest"))
-
-    assert result["sent"] is False
-    assert result["status"] == "platform_failure"
-    assert result["status_code"] == 200

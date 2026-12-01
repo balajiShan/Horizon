@@ -115,11 +115,6 @@ def test_merge_configs_preserves_all_existing_configuration_and_deduplicates_lis
             "collection": {"time_window_hours": 36},
             "digest": {"max_items": 9},
             "extractors": {"html": {"type": "trafilatura", "favor_precision": True}},
-            "email": {
-                "imap_server": "imap.example.com", "smtp_server": "smtp.example.com",
-                "email_address": "alerts@example.com", "enabled": True,
-            },
-            "webhook": {"url_env": "WEBHOOK_URL", "enabled": True},
             "sources": {
                 "github": [
                     {"type": "user_events", "username": "alice", "enabled": False, "category": "old"},
@@ -159,8 +154,6 @@ def test_merge_configs_preserves_all_existing_configuration_and_deduplicates_lis
     merged = wizard.merge_configs(new, existing)
 
     assert merged.extractors == existing.extractors
-    assert merged.email == existing.email
-    assert merged.webhook == existing.webhook
     assert merged.ai == new.ai
     assert merged.collection == existing.collection
     assert merged.digest == existing.digest

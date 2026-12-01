@@ -20,11 +20,11 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "ddgs>=7.0.0",
     "beautifulsoup4>=4.12.0",
-    "markdown>=3.10.2",
-    "mcp>=1.0.0,<2",
     "opencc-python-reimplemented>=0.1.7",
+    # The pick UI (src/pick_ui.py) serves itself; these used to arrive through the removed `mcp` dependency.
+    "starlette>=1.10.0",
+    "uvicorn>=0.40.0",
     "trafilatura>=2.1.0",
-    "qrcode>=7.4",
 ]
 
 [project.optional-dependencies]
@@ -42,13 +42,10 @@ twitter = [
 ]
 [project.scripts]
 horizon = "src.main:main"
-horizon-mcp = "src.mcp.server:main"
 horizon-pick = "src.pick:main"
 horizon-pick-ui = "src.pick_ui:main"
 horizon-wizard = "src.setup.wizard:main"
 horizon-chatgpt = "src.setup.chatgpt:main"
-horizon-webhook = "src.services.webhook_cli:main"
-horizon-wechat = "src.services.wechat_cli:main"
 
 [build-system]
 requires = ["hatchling"]

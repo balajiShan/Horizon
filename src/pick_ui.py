@@ -26,7 +26,6 @@ from .mcp.horizon_adapter import VALID_SOURCES
 from .pick import PickService
 
 _ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
-_LANG_OK = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
 _STATUSES = {"all", "unscored", "scored", "stale"}
 _ARCHIVED = {"no", "yes", "any"}
 
@@ -73,14 +72,6 @@ def _seqs(value: Any) -> list[int]:
     return sorted(set(value))
 
 
-def _language(value: Any) -> str | None:
-    if value is None or value == "":
-        return None
-    if not isinstance(value, str) or not 1 <= len(value) <= 16 or not set(value) <= _LANG_OK:
-        raise ValueError("Invalid language")
-    return value
-
-
 async def index(request: Request) -> HTMLResponse:
     if await _guard(request) is not None:
         return HTMLResponse("Forbidden", status_code=403)
@@ -125,16 +116,6 @@ async def items(request: Request) -> JSONResponse:
         row.pop("total_in_store", None)
     return JSONResponse({"items": rows, "sources": sources, "total": total, "tag_facets": facets,
                          "counts": service().store.archive_counts(), "boards": service().store.list_boards()})
-
-
-async def digest(request: Request) -> JSONResponse:
-    if (blocked := await _guard(request)) is not None:
-        return blocked
-    try:
-        name = request.path_params["name"]
-        return JSONResponse({"markdown": service().read_digest(name), "data": service().read_digest_data(name)})
-    except (ValueError, FileNotFoundError) as exc:
-        return _error(str(exc), 404)
 
 
 async def sources(request: Request) -> JSONResponse:
@@ -323,20 +304,11 @@ async def score(request: Request) -> JSONResponse:
     return await _job(request, work)
 
 
-async def summarize(request: Request) -> JSONResponse:
-    async def work(body: dict) -> dict:
-        return await service().summarize_selected(
-            _seqs(body.get("seqs")), _language(body.get("language")), bool(body.get("enrich"))
-        )
-
-    return await _job(request, work)
-
 
 app = Starlette(
     routes=[
         Route("/", index),
         Route("/api/items", items),
-        Route("/api/digest/{name}", digest),
         Route("/api/sources", sources),
         Route("/api/config", get_config),
         Route("/api/config", save_config, methods=["POST"]),
@@ -353,7 +325,6 @@ app = Starlette(
         Route("/api/boards/remove", board_remove, methods=["POST"]),
         Route("/api/fetch", fetch, methods=["POST"]),
         Route("/api/score", score, methods=["POST"]),
-        Route("/api/summarize", summarize, methods=["POST"]),
     ]
 )
 

@@ -9,11 +9,11 @@ Horizon is configured through a `.env` file for secrets, a JSON file for runtime
 
 ## Configuration Paths
 
-`horizon`, `horizon-wizard`, `horizon-webhook`, and `horizon-wechat` all resolve configuration and state paths the same way:
+`horizon` and `horizon-wizard` resolve configuration and state paths the same way:
 
 | Option | Effect |
 | --- | --- |
-| `-d`, `--data-dir PATH` | Changes the state directory used for summaries, subscribers, and the default `<data-dir>/config.json` path. |
+| `-d`, `--data-dir PATH` | Changes the state directory used for summaries and the default `<data-dir>/config.json` path. |
 | `-c`, `--config PATH` | Uses an explicit config file without changing the state directory. |
 
 ```bash
@@ -22,7 +22,7 @@ uv run horizon --config /etc/horizon/config.json
 uv run horizon --data-dir /srv/horizon --config /etc/horizon/config.json
 ```
 
-When both options are present, configuration is loaded from `--config`, while summaries and subscribers remain under `--data-dir`. Because this logic is identical across all three CLIs, passing the same `-d`/`-c` flags to each one keeps them pointed at the same files — for example, generating a config with `horizon-wizard --data-dir /srv/horizon`, then running `horizon --data-dir /srv/horizon` and testing with `horizon-webhook --data-dir /srv/horizon`.
+When both options are present, configuration is loaded from `--config`, while summaries remain under `--data-dir`. Because this logic is identical across both CLIs, passing the same `-d`/`-c` flags to each one keeps them pointed at the same files — for example, generating a config with `horizon-wizard --data-dir /srv/horizon`, then running `horizon --data-dir /srv/horizon`.
 
 Without either flag, all three default to `data/config.json`. To bootstrap a custom location without the wizard, initialize it manually:
 
@@ -65,8 +65,7 @@ Supported styles:
 | `nerd` | Monochrome Nerd Font icons. Requires a Nerd Font in the terminal. |
 | `ascii` | ASCII-only markers for terminals without Unicode icon support. |
 
-This setting affects terminal output only. Icons embedded in generated Markdown
-and webhook message content are unchanged.
+This setting affects terminal output only. Icons embedded in generated Markdown are unchanged.
 
 ## Processing Profiles
 
@@ -781,7 +780,7 @@ routing:
 Profiles in the same group share its limit: `tech-news` and `tech-blog` items
 together contribute at most 12 items. Profiles not listed in any group, such as
 `ai-creator`, enter the default group and its `default_group_limit`. Unknown
-profile IDs are rejected at startup and by MCP config validation.
+profile IDs are rejected at startup and by config validation.
 
 If the same category appears in multiple groups, Horizon logs a warning and uses
 the first group in configuration order. Omitting `category_groups`,
@@ -807,10 +806,6 @@ Example:
         "enabled": true
       }
     ]
-  },
-  "webhook": {
-    "url_env": "HORIZON_WEBHOOK_URL",
-    "headers": "Authorization: Bearer ${HORIZON_WEBHOOK_TOKEN}"
   }
 }
 ```
@@ -819,325 +814,8 @@ Example:
 - Unset variables are left as `${NAME}` instead of becoming an empty string, so configuration mistakes fail loudly downstream.
 - Expansion is recursive through dicts, lists, and tuples; non-string values are left unchanged.
 
-## Email Subscription
-
-Email delivery is optional and disabled unless `email.enabled` is `true`. Horizon uses SMTP to send daily summaries and IMAP to check subscribe/unsubscribe requests.
-
-```json
-{
-  "email": {
-    "enabled": true,
-    "smtp_server": "smtp.qq.com",
-    "smtp_port": 465,
-    "smtp_username": null,
-    "imap_enabled": true,
-    "imap_server": "imap.qq.com",
-    "imap_port": 993,
-    "email_address": "xxx@qq.com",
-    "password_env": "EMAIL_PASSWORD",
-    "sender_name": "Horizon Daily",
-    "subscribe_keyword": "SUBSCRIBE",
-    "unsubscribe_keyword": "UNSUBSCRIBE"
-  }
-}
-```
-
-- `enabled`: Turns email subscription handling and daily email delivery on or off.
-- `smtp_server` / `smtp_port`: SMTP server used to send emails.
-- `smtp_username`: Optional SMTP login username. If omitted, Horizon uses `email_address`.
-- `imap_enabled`: Turns IMAP subscribe/unsubscribe checks on or off. Set it to `false` for send-only SMTP providers.
-- `imap_server` / `imap_port`: IMAP server used to scan incoming subscription requests when `imap_enabled` is `true`.
-- `email_address`: Sender account and mailbox checked for subscription requests.
-- `password_env`: Environment variable containing the email password or app password. Defaults to `EMAIL_PASSWORD`.
-- `sender_name`: Display name shown in sent emails.
-- `subscribe_keyword` / `unsubscribe_keyword`: Keywords Horizon looks for in incoming email subjects.
-
-Resend SMTP example:
-
-```json
-{
-  "email": {
-    "enabled": true,
-    "smtp_server": "smtp.resend.com",
-    "smtp_port": 465,
-    "smtp_username": "resend",
-    "password_env": "RESEND_API_KEY",
-    "imap_enabled": false,
-    "imap_server": "",
-    "imap_port": 993,
-    "email_address": "noreply@example.com",
-    "sender_name": "Horizon Daily"
-  }
-}
-```
-
-Set `RESEND_API_KEY` in `.env`. Recipients are loaded from `<data-dir>/subscribers.json` (`data/subscribers.json` by default).
-
-## Webhook Notification
-
-Webhook notification is optional and disabled unless `webhook.enabled` is `true`. Horizon can call Feishu/Lark, DingTalk, Slack, Discord, or any custom webhook endpoint when the pipeline succeeds or fails.
-
-```json
-{
-  "webhook": {
-    "enabled": true,
-    "url_env": "HORIZON_WEBHOOK_URL",
-    "delivery": "summary",
-    "overview_position": "first",
-    "platform": "generic",
-    "layout": "markdown",
-    "fallback_layout": "markdown",
-    "languages": null,
-    "request_body": {
-      "text": "#{message_title}\n#{summary}"
-    },
-    "headers": ""
-  }
-}
-```
-
-- `enabled`: Turns webhook delivery on or off. The default is `false`.
-- `url_env`: Environment variable that contains the webhook URL. For example, set `HORIZON_WEBHOOK_URL=https://...` in `.env`.
-- `delivery`: Controls how messages are sent. Use `summary` for one full message, or `summary_and_items` for one overview message followed by one message per selected item.
-- `overview_position`: Controls where the overview is sent in `summary_and_items` mode. Use `first` for the traditional order, or `last` to send item details in reverse and keep the overview as the newest chat message.
-- `platform`: Optional webhook platform hint. Use `generic` by default, or `feishu` / `lark` to enable platform-specific card rendering.
-- `layout`: Controls the message layout. Use `markdown` for templated Markdown delivery, or `collapsible` with `platform: "feishu"` / `"lark"` for a single Feishu Card JSON 2.0 message with each item in a collapsed panel.
-- `fallback_layout`: Reserved fallback layout for unsupported platform/layout combinations. The current safe fallback is `markdown`.
-- `languages`: Optional webhook-only language filter. Use `["zh"]` or `["en"]` to send only selected languages; use `null` or omit it to send all configured `ai.languages`.
-- `request_body`: Optional request body. If empty, Horizon sends a `GET` request. If provided, Horizon sends a `POST` request.
-- `headers`: Optional custom headers, one `Key: Value` pair per line.
-
-When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. When it is a string, Horizon renders it directly and detects JSON if the rendered string is valid JSON.
-
-### Delivery Modes And Layouts
-
-`delivery` controls how many webhook messages Horizon sends:
-
-- `summary`: Sends one message containing the full daily summary. This is simple, but some chat platforms may reject long messages.
-- `summary_and_items`: Sends one overview message plus one message per selected item. In each item message, `#{summary}` contains only that item's Markdown body. This is useful for platforms that reject or truncate long messages.
-
-`layout` controls how each message is rendered:
-
-- `markdown`: Uses your `request_body` template for each message. This is the default and works with generic webhooks, DingTalk, Slack, Discord, Feishu, and Lark.
-- `collapsible`: Currently supported for `platform: "feishu"` or `"lark"`. Horizon ignores `request_body` and builds one Feishu/Lark Card JSON 2.0 message with each item in a collapsed panel.
-
-For platforms without a platform-specific layout, keep `layout: "markdown"` and choose the message count with `delivery`.
-
-Example `summary_and_items` Markdown delivery config:
-
-```json
-{
-  "webhook": {
-    "enabled": true,
-    "url_env": "HORIZON_WEBHOOK_URL",
-    "delivery": "summary_and_items",
-    "overview_position": "last",
-    "platform": "generic",
-    "layout": "markdown",
-    "request_body": {
-      "text": "#{message_title}\n\n#{summary?limit=3000&split=---}"
-    }
-  }
-}
-```
-
-With `summary_and_items`, Horizon sends one overview plus one message per selected item. `overview_position: "last"` sends item messages first and keeps the overview as the newest chat message; omit it or set `"first"` to send the overview first.
-
-### Webhook Templates
-
-Available variables:
-
-| Variable | Description |
-|----------|-------------|
-| `#{date}` | Report date, for example `2026-04-24` |
-| `#{language}` | Language code, such as `en` or `zh` |
-| `#{important_items}` | Number of items selected by profile filtering |
-| `#{all_items}` | Total number of fetched items |
-| `#{result}` | `success` or `failed` |
-| `#{timestamp}` | Unix timestamp |
-| `#{message_title}` | Message title, such as the daily title, overview title, or item title |
-| `#{message_kind}` | Message kind: `summary`, `overview`, `item`, `failure`, or `manual` |
-| `#{summary}` | Message Markdown. In `summary_and_items` mode this is the overview or one item body, depending on the message |
-
-When `delivery` is `summary_and_items`, item messages also include:
-
-| Variable | Description |
-|----------|-------------|
-| `#{item_index}` | 1-based item number |
-| `#{item_count}` | Total number of item messages |
-| `#{profile_item_index}` | 1-based item number within the current Profile |
-| `#{profile_item_count}` | Number of item messages in the current Profile |
-| `#{item_profile}` | Current Profile ID |
-| `#{item_profile_name}` | Localized current Profile name |
-| `#{item_title}` | Current item title |
-| `#{item_url}` | Current item URL |
-| `#{item_score}` | Current item analysis score |
-
-For webhook delivery, Horizon flattens HTML disclosure blocks such as `<details><summary>...</summary>` in `#{summary}` into plain Markdown link lists. This makes the generated summary easier to render in chat products. Saved Markdown files, GitHub Pages, and email content are unchanged.
-
-Use `#{key?limit=N&split=DELIM}` to truncate long values by splitting on `DELIM` and keeping segments until the total character count reaches `N`.
-
-```text
-#{summary?limit=3000&split=---}
-```
-
-### DingTalk
-
-In DingTalk, create a custom group robot and use a custom keyword such as `Horizon`. The keyword must appear in the body content.
-
-```json
-{
-  "msgtype": "markdown",
-  "markdown": {
-    "title": "Horizon #{date} Daily",
-    "text": "Horizon result: #{result}\n\nHorizon important items: #{important_items}/#{all_items}\n\n#{summary}"
-  }
-}
-```
-
-### Feishu / Lark
-
-In Feishu or Lark, create a custom group robot and use a custom keyword such as `Horizon`. The keyword must appear in the body content.
-
-Use Card JSON 2.0 for Markdown rendering. The card must include `"schema": "2.0"` and put rich-text Markdown components under `card.body.elements`.
-
-To keep the group chat compact while still allowing readers to browse the full briefing inside Feishu, use the collapsible layout:
-
-```json
-{
-  "webhook": {
-    "enabled": true,
-    "url_env": "HORIZON_WEBHOOK_URL",
-    "platform": "feishu",
-    "layout": "collapsible",
-    "fallback_layout": "markdown",
-    "languages": ["zh"]
-  }
-}
-```
-
-With this layout, Horizon sends one interactive card containing the overview and one collapsed panel per selected item. Each panel can be expanded in Feishu to read the full item detail. The regular `request_body` template is ignored for this rendered card.
-
-```json
-{
-  "msg_type": "interactive",
-  "card": {
-    "schema": "2.0",
-    "config": {
-      "wide_screen_mode": true
-    },
-    "header": {
-      "title": {
-        "tag": "plain_text",
-        "content": "#{message_title}"
-      },
-      "template": "blue"
-    },
-    "body": {
-      "elements": [
-        {
-          "tag": "markdown",
-          "content": "Horizon result: #{result}\nHorizon important items: #{important_items}/#{all_items}"
-        },
-        {
-          "tag": "hr"
-        },
-        {
-          "tag": "markdown",
-          "content": "#{summary}"
-        }
-      ]
-    }
-  }
-}
-```
-
-### Testing
-
-Use `horizon-webhook` to preview or send a test notification without running the full pipeline:
-
-```bash
-uv run horizon-webhook --dry-run
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--lang LANG` | first configured language | Language to test |
-| `--dry-run` | off | Preview rendered content without sending |
-| `--delivery {summary,summary_and_items}` | value from config | Override delivery mode for this test |
-| `-d`, `--data-dir PATH` | `data` | Path to the data directory |
-| `-c`, `--config PATH` | `<data-dir>/config.json` | Path to config file |
-| `-l`, `--log-level LEVEL` | `WARNING` | Logging level (DEBUG/INFO/WARNING/ERROR/CRITICAL) |
-
-
-## WeChat Notification
-
-Horizon sends briefings to your WeChat through the iLink Bot API, following
-Tencent's `openclaw-weixin` client protocol. Enable it in your configuration:
-
-```json
-{
-  "wechat": {
-    "enabled": true,
-    "languages": ["zh"],
-    "chunk_size": 4000
-  }
-}
-```
-
-- `enabled`: Defaults to `false`.
-- `languages`: Optional filter; omit it or use `null` to send all `ai.languages`.
-- `chunk_size`: Maximum characters per message, from 1 to 4000 (default: 4000).
-  Long briefings are split at paragraph or line boundaries where possible.
-
-```bash
-uv run horizon-wechat login                     # scan with WeChat, then message the bot
-uv run horizon-wechat status                    # connection and estimated replies left
-uv run horizon-wechat test --lang zh --dry-run  # preview without connecting or sending
-uv run horizon-wechat test --lang zh             # send a test message
-```
-
-The normal `horizon` run then delivers its generated briefings and failure
-notifications. Login credentials and the
-latest conversation context are saved in `<data-dir>/wechat_session.json`.
-Keep this file between scheduled runs; on POSIX it is written with mode `0600`.
-
-**WeChat limits:** a user message provides the context required for replies.
-Live testing of this integration observed a limit of 10 replies per context;
-Horizon tracks an estimate, reminds you when it runs low, and stops on a server
-rejection. Send the bot another message to refresh the context. Long or
-multilingual briefings may exhaust the budget partway through. A daily budget
-reset has not been confirmed; the API response remains authoritative.
-
-If setup timed out waiting for your first message, send one and run
-`uv run horizon-wechat status --refresh`. A receive-session timeout (`-14`) does
-not necessarily prevent delivery; if it persists, use `login --force`.
-Markdown is adapted for WeChat by flattening HTML and removing images and
-in-page links.
-
-For custom paths, put `-d` / `-c` before the subcommand, for example
-`uv run horizon-wechat -d ./my-data login`. With Docker, reuse the existing data
-mount and override the entrypoint:
-
-```bash
-docker compose run --rm --entrypoint uv horizon run horizon-wechat login
-docker compose run --rm --entrypoint uv horizon run horizon-wechat test --lang zh
-```
-
 ## Static Site
 
 Horizon writes generated summaries to `data/summaries/` (or `<data-dir>/summaries/` when `--data-dir` is set) and copies publishable Markdown into `docs/` for the GitHub Pages site. The repository includes a disabled daily workflow template at [`.github/workflows/daily-summary.yml.disabled`](../.github/workflows/daily-summary.yml.disabled). Configure it for your deployment and rename it to `daily-summary.yml` to enable scheduled generation.
 
 To use GitHub Pages, enable Pages for the repository and run the scheduled workflow or trigger it manually. The generated site is built from the `docs/` directory.
-
-## MCP Server
-
-Horizon includes an MCP server for AI assistants and MCP-compatible clients.
-
-```bash
-uv run horizon-mcp
-```
-
-Available tools include `hz_validate_config`, `hz_fetch_items`, `hz_score_items`, `hz_filter_items`, `hz_enrich_items`, `hz_generate_summary`, and `hz_run_pipeline`.
-
-See [`src/mcp/README.md`](../src/mcp/README.md) for the full tool reference and [`src/mcp/integration.md`](../src/mcp/integration.md) for client setup.

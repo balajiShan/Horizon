@@ -16,9 +16,7 @@
    `--config` / `--data-dir` after `horizon` as required. The helper's staged
    `run_pipeline` is for generation and does not perform automatic delivery.
 4. Persist the actual data directory across runs. History search needs prior
-   `summaries/horizon-*.md`; email uses subscriber state; WeChat uses
-   `wechat_session.json` and valid reply context. Follow the current WeChat guide
-   for session and quota behavior.
+   `summaries/horizon-*.md`.
 5. Avoid overlapping jobs. Retain logs, inspect a completed execution, and report
    the next trigger in the chosen timezone. Distinguish installed configuration,
    scheduler activation, successful generation, and successful delivery.
@@ -31,7 +29,7 @@ scheduled process or container, such as the existing `.env` or the host's secret
 injection mechanism. A variable available only during an agent turn does not
 establish unattended access. Verify a one-off run in the actual scheduled or
 container environment, rather than relying on an interactive-shell check.
-Preview output can contain resolved webhook URLs/headers; keep credentials out
+Preview output can contain resolved URLs and headers; keep credentials out
 of the user-facing transcript.
 
 ## GitHub Actions
