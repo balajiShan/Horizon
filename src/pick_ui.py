@@ -335,7 +335,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Local web UI for horizon-pick")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    print(f"Horizon pick UI: http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
+    print(f"Personalised News bot: http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 
