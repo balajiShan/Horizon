@@ -24,6 +24,7 @@ from starlette.routing import Route
 from .mcp.errors import HorizonMcpError
 from .mcp.horizon_adapter import VALID_SOURCES
 from .pick import PickService
+from .pick_store import IDEA_STATUSES, MAX_IDEA_PROJECT
 
 _ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 _STATUSES = {"all", "unscored", "scored", "stale"}
@@ -96,8 +97,11 @@ async def items(request: Request) -> JSONResponse:
         board = int(q["board"]) if q.get("board") else None
     except ValueError:
         return _error("Bad board")
-    if board is not None:
-        archived = "any"  # a board shows everything pinned to it, archived or not
+    ideas_only = q.get("ideas") == "yes"
+    idea_status = q.get("idea_status") or None
+    idea_project = q.get("idea_project") or None
+    if (idea_status and idea_status not in IDEA_STATUSES) or len(idea_project or "") > MAX_IDEA_PROJECT:
+        return _error("Bad idea filter")
     tags = [t for t in q.getlist("tag") if t.strip()]
     if len(tags) > 5 or any(len(t) > 64 for t in tags):
         return _error("Too many or too long tag filters")
@@ -106,16 +110,14 @@ async def items(request: Request) -> JSONResponse:
         signature=signature, status=status, archived=archived, source=source, days=days,
         query=(q.get("q") or "")[:200] or None,
         board=board, hide_boarded=q.get("hide_boarded") == "yes",
+        ideas_only=ideas_only, idea_status=idea_status, idea_project=idea_project,
     )
     rows = service().store.list_items(**base, tags=tags, sort=sort, limit=1000)
     facets = service().store.tag_facets(**base)
-    sources = rows[0]["all_sources"] if rows else []
-    total = rows[0]["total_in_store"] if rows else 0
-    for row in rows:
-        row.pop("all_sources", None)
-        row.pop("total_in_store", None)
-    return JSONResponse({"items": rows, "sources": sources, "total": total, "tag_facets": facets,
-                         "counts": service().store.archive_counts(), "boards": service().store.list_boards()})
+    counts = service().store.archive_counts(board, ideas_only, base["hide_boarded"])
+    return JSONResponse({"items": rows, **service().store.overview(), "tag_facets": facets,
+                         "counts": counts, "boards": service().store.list_boards(),
+                         "ideas": service().store.idea_summary()})
 
 
 async def sources(request: Request) -> JSONResponse:
@@ -262,6 +264,23 @@ async def board_remove(request: Request) -> JSONResponse:
         "changed": service().store.remove_from_board(_board_id(b.get("id")), _seqs(b.get("seqs")))})
 
 
+async def idea_save(request: Request) -> JSONResponse:
+    def work(b: dict) -> dict:
+        seq = _seqs([b.get("seq")])[0]
+        return {"idea": service().store.save_idea(
+            seq, b.get("note", ""), b.get("project", ""), b.get("status", "todo"))}
+
+    return await _quick(request, work)
+
+
+async def idea_add(request: Request) -> JSONResponse:
+    return await _quick(request, lambda b: {"changed": service().store.add_ideas(_seqs(b.get("seqs")))})
+
+
+async def idea_remove(request: Request) -> JSONResponse:
+    return await _quick(request, lambda b: {"changed": service().store.remove_ideas(_seqs(b.get("seqs")))})
+
+
 async def save_config(request: Request) -> JSONResponse:
     async def work(body: dict) -> dict:
         text = body.get("text")
@@ -323,6 +342,9 @@ app = Starlette(
         Route("/api/boards/reorder", board_reorder, methods=["POST"]),
         Route("/api/boards/add", board_add, methods=["POST"]),
         Route("/api/boards/remove", board_remove, methods=["POST"]),
+        Route("/api/ideas/save", idea_save, methods=["POST"]),
+        Route("/api/ideas/add", idea_add, methods=["POST"]),
+        Route("/api/ideas/remove", idea_remove, methods=["POST"]),
         Route("/api/fetch", fetch, methods=["POST"]),
         Route("/api/score", score, methods=["POST"]),
     ]

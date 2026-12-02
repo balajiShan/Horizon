@@ -54,9 +54,20 @@ CREATE TABLE IF NOT EXISTS board_items (
     PRIMARY KEY (board_id, seq)
 );
 CREATE INDEX IF NOT EXISTS board_items_seq ON board_items(seq);
+CREATE TABLE IF NOT EXISTS ideas (
+    seq        INTEGER PRIMARY KEY,
+    note       TEXT NOT NULL DEFAULT '',
+    project    TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'todo',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 MAX_BOARD_NAME = 60
+MAX_IDEA_NOTE = 4000
+MAX_IDEA_PROJECT = 60
+IDEA_STATUSES = ("todo", "doing", "done")
 
 SORTS = {
     "newest": "first_seen DESC, seq DESC",
@@ -159,19 +170,25 @@ class PickStore:
             cur = conn.execute(f"UPDATE items SET archived = ? WHERE seq IN ({marks})", [int(archived), *seqs])
             return cur.rowcount
 
-    def archive_counts(self) -> dict[str, int]:
+    def archive_counts(
+        self, board: int | None = None, ideas_only: bool = False, hide_boarded: bool = False
+    ) -> dict[str, int]:
+        """Active / archived totals for one place: a board, the ideas list, or the Inbox."""
+        where, args = self._filters("", "all", "any", None, None, None, board, hide_boarded, ideas_only)
+        sql = "SELECT archived, COUNT(*) FROM items" + (" WHERE " + " AND ".join(where) if where else "")
         with self._conn() as conn:
-            rows = conn.execute("SELECT archived, COUNT(*) FROM items GROUP BY archived").fetchall()
+            rows = conn.execute(sql + " GROUP BY archived", args).fetchall()
         counts = {int(flag): n for flag, n in rows}
         return {"active": counts.get(0, 0), "archived": counts.get(1, 0)}
 
     def delete_unscored_older_than(self, days: int) -> int:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
         with self._conn() as conn:
-            # Posts pinned to a focus board are never purged.
+            # Posts pinned to a focus board or marked as an idea are never purged.
             cur = conn.execute(
                 "DELETE FROM items WHERE scored_json IS NULL AND first_seen < ?"
-                " AND seq NOT IN (SELECT seq FROM board_items)",
+                " AND seq NOT IN (SELECT seq FROM board_items)"
+                " AND seq NOT IN (SELECT seq FROM ideas)",
                 (cutoff,),
             )
             return cur.rowcount
@@ -190,17 +207,19 @@ class PickStore:
     def list_boards(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT b.id, b.name, (SELECT COUNT(*) FROM board_items bi WHERE bi.board_id = b.id) AS n"
+                "SELECT b.id, b.name, (SELECT COUNT(*) FROM board_items bi WHERE bi.board_id = b.id) AS n,"
+                " (SELECT COUNT(*) FROM board_items bi JOIN items i ON i.seq = bi.seq"
+                "  WHERE bi.board_id = b.id AND i.archived = 1) AS archived"
                 " FROM boards b ORDER BY b.position, b.id"
             ).fetchall()
-        return [{"id": r["id"], "name": r["name"], "count": r["n"]} for r in rows]
+        return [{"id": r["id"], "name": r["name"], "count": r["n"], "archived": r["archived"]} for r in rows]
 
     def create_board(self, name: str) -> dict[str, Any]:
         name = self._board_name(name)
         with self._conn() as conn:
             pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM boards").fetchone()[0]
             cur = conn.execute("INSERT INTO boards (name, position, created_at) VALUES (?,?,?)", (name, pos, _now()))
-            return {"id": cur.lastrowid, "name": name, "count": 0}
+            return {"id": cur.lastrowid, "name": name, "count": 0, "archived": 0}
 
     def rename_board(self, board_id: int, name: str) -> None:
         name = self._board_name(name)
@@ -242,6 +261,66 @@ class PickStore:
                 f"DELETE FROM board_items WHERE board_id = ? AND seq IN ({marks})", [board_id, *seqs]
             ).rowcount
 
+    # -- ideas -----------------------------------------------------------------
+
+    def save_idea(self, seq: int, note: str = "", project: str = "", status: str = "todo") -> dict[str, Any]:
+        """Mark a post as an idea, or update it. One idea per post; created_at is kept on edits."""
+        if not isinstance(note, str) or not isinstance(project, str):
+            raise ValueError("The idea note and project must be text.")
+        note = note.replace("\r\n", "\n").strip()
+        project = " ".join(project.split())
+        if len(note) > MAX_IDEA_NOTE:
+            raise ValueError(f"Idea notes are at most {MAX_IDEA_NOTE} characters.")
+        if len(project) > MAX_IDEA_PROJECT:
+            raise ValueError(f"Project names are at most {MAX_IDEA_PROJECT} characters.")
+        if status not in IDEA_STATUSES:
+            raise ValueError("Unknown idea status.")
+        now = _now()
+        with self._conn() as conn:
+            if not conn.execute("SELECT 1 FROM items WHERE seq = ?", (seq,)).fetchone():
+                raise ValueError("No such post.")
+            conn.execute(
+                "INSERT INTO ideas (seq, note, project, status, created_at, updated_at) VALUES (?,?,?,?,?,?)"
+                " ON CONFLICT(seq) DO UPDATE SET note = excluded.note, project = excluded.project,"
+                " status = excluded.status, updated_at = excluded.updated_at",
+                (seq, note, project, status, now, now),
+            )
+            return self._idea_view(conn.execute("SELECT * FROM ideas WHERE seq = ?", (seq,)).fetchone())
+
+    def add_ideas(self, seqs: list[int]) -> int:
+        """Marks several posts at once, with an empty note. Existing ideas are left as they are."""
+        if not seqs:
+            return 0
+        now = _now()
+        marks = ",".join("?" * len(seqs))
+        with self._conn() as conn:
+            return conn.execute(
+                "INSERT OR IGNORE INTO ideas (seq, note, project, status, created_at, updated_at)"
+                f" SELECT seq, '', '', 'todo', ?, ? FROM items WHERE seq IN ({marks})",
+                [now, now, *seqs],
+            ).rowcount
+
+    def remove_ideas(self, seqs: list[int]) -> int:
+        """Forgets the idea (note, project, status); the post stays in the store."""
+        if not seqs:
+            return 0
+        marks = ",".join("?" * len(seqs))
+        with self._conn() as conn:
+            return conn.execute(f"DELETE FROM ideas WHERE seq IN ({marks})", seqs).rowcount
+
+    def idea_summary(self) -> dict[str, Any]:
+        with self._conn() as conn:
+            count = conn.execute("SELECT COUNT(*) FROM ideas").fetchone()[0]
+            archived = conn.execute(
+                "SELECT COUNT(*) FROM ideas d JOIN items i ON i.seq = d.seq WHERE i.archived = 1").fetchone()[0]
+            projects = [r[0] for r in conn.execute(
+                "SELECT DISTINCT project FROM ideas WHERE project != '' ORDER BY project COLLATE NOCASE")]
+        return {"count": count, "archived": archived, "projects": projects}
+
+    @staticmethod
+    def _idea_view(row: sqlite3.Row) -> dict[str, Any]:
+        return {key: row[key] for key in ("note", "project", "status", "created_at", "updated_at")}
+
     # -- reading ---------------------------------------------------------------
 
     def get_many(self, seqs: list[int]) -> list[sqlite3.Row]:
@@ -266,14 +345,27 @@ class PickStore:
         query: str | None,
         board: int | None = None,
         hide_boarded: bool = False,
+        ideas_only: bool = False,
+        idea_status: str | None = None,
+        idea_project: str | None = None,
     ) -> tuple[list[str], list[Any]]:
         where: list[str] = []
         args: list[Any] = []
+        if ideas_only:
+            clauses = ["1 = 1"]
+            if idea_status:
+                clauses.append("status = ?")
+                args.append(idea_status)
+            if idea_project:
+                clauses.append("project = ?")
+                args.append(idea_project)
+            where.append("seq IN (SELECT seq FROM ideas WHERE " + " AND ".join(clauses) + ")")
         if board is not None:
             where.append("seq IN (SELECT seq FROM board_items WHERE board_id = ?)")
             args.append(board)
-        elif hide_boarded:
+        elif hide_boarded and not ideas_only:  # Ideas counts as a board: its posts leave the Inbox too
             where.append("seq NOT IN (SELECT seq FROM board_items)")
+            where.append("seq NOT IN (SELECT seq FROM ideas)")
         if status == "unscored":
             where.append("scored_json IS NULL")
         elif status == "scored":
@@ -294,10 +386,22 @@ class PickStore:
             where.append("first_seen >= ?")
             args.append(cutoff)
         if query:
-            where.append("title LIKE ? ESCAPE '\\'")
             escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            match = "title LIKE ? ESCAPE '\\'"
             args.append(f"%{escaped}%")
+            if ideas_only:  # in the ideas view, search what you wrote as well as the headline
+                match = (f"({match} OR seq IN (SELECT seq FROM ideas"
+                         " WHERE note LIKE ? ESCAPE '\\' OR project LIKE ? ESCAPE '\\'))")
+                args += [f"%{escaped}%"] * 2
+            where.append(match)
         return where, args
+
+    def overview(self) -> dict[str, Any]:
+        """Whole-store numbers, independent of any filter."""
+        with self._conn() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+            sources = [r[0] for r in conn.execute("SELECT DISTINCT source FROM items ORDER BY source")]
+        return {"total": total, "sources": sources}
 
     def list_items(
         self,
@@ -313,8 +417,12 @@ class PickStore:
         limit: int = 500,
         board: int | None = None,
         hide_boarded: bool = False,
+        ideas_only: bool = False,
+        idea_status: str | None = None,
+        idea_project: str | None = None,
     ) -> list[dict[str, Any]]:
-        where, args = self._filters(signature, status, archived, source, days, query, board, hide_boarded)
+        where, args = self._filters(signature, status, archived, source, days, query, board, hide_boarded,
+                                    ideas_only, idea_status, idea_project)
         for tag in tags or []:  # every chosen tag must be present (AND)
             where.append(
                 "EXISTS (SELECT 1 FROM json_each(items.scored_json, '$.processing.analysis.tags') AS t"
@@ -322,12 +430,13 @@ class PickStore:
             )
             args.append(self.norm_tag(tag))
         order = SORTS.get(sort, SORTS["newest"])
+        if ideas_only and sort != "score":  # newest / oldest means when you marked it, not when it was fetched
+            way = "ASC" if sort == "oldest" else "DESC"
+            order = f"(SELECT created_at FROM ideas WHERE ideas.seq = items.seq) {way}, seq {way}"
         sql = "SELECT * FROM items" + (" WHERE " + " AND ".join(where) if where else "")
-        sql += f" ORDER BY {order} LIMIT ?"  # `order` comes from the fixed SORTS map
+        sql += f" ORDER BY {order} LIMIT ?"  # `order` is built only from fixed strings
         with self._conn() as conn:
             rows = conn.execute(sql, [*args, int(limit)]).fetchall()
-            total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-            sources = [r[0] for r in conn.execute("SELECT DISTINCT source FROM items ORDER BY source")]
         out = [self.to_view(row, signature) for row in rows]
         if out:
             marks = ",".join("?" * len(out))
@@ -338,11 +447,13 @@ class PickStore:
                     [e["seq"] for e in out],
                 ):
                     member.setdefault(seq, []).append(bid)
+                ideas = {
+                    r["seq"]: self._idea_view(r)
+                    for r in conn.execute(f"SELECT * FROM ideas WHERE seq IN ({marks})", [e["seq"] for e in out])
+                }
             for entry in out:
                 entry["boards"] = member.get(entry["seq"], [])
-        for entry in out:
-            entry["total_in_store"] = total
-            entry["all_sources"] = sources
+                entry["idea"] = ideas.get(entry["seq"])
         return out
 
     def tag_facets(
@@ -357,9 +468,13 @@ class PickStore:
         limit: int = 24,
         board: int | None = None,
         hide_boarded: bool = False,
+        ideas_only: bool = False,
+        idea_status: str | None = None,
+        idea_project: str | None = None,
     ) -> list[dict[str, Any]]:
         """Most common tags among the articles matching the other filters (tag filters excluded)."""
-        where, args = self._filters(signature, status, archived, source, days, query, board, hide_boarded)
+        where, args = self._filters(signature, status, archived, source, days, query, board, hide_boarded,
+                                    ideas_only, idea_status, idea_project)
         where.append("scored_json IS NOT NULL")
         sql = "SELECT scored_json FROM items WHERE " + " AND ".join(where)
         counts: dict[str, int] = {}

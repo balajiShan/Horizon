@@ -360,3 +360,166 @@ def test_retention_purge_spares_posts_on_a_board(store):
     store.add_to_board(board["id"], [1])
     assert store.delete_unscored_older_than(30) == 1
     assert [i["seq"] for i in store.list_items(signature="s", archived="any")] == [1]
+
+
+# ---- ideas ----------------------------------------------------------------------------------
+
+def test_idea_is_saved_updated_and_removed_without_touching_the_post(store):
+    store.upsert_items([item("a", "https://x.com/1"), item("b", "https://x.com/2")], "r")
+    assert store.list_items(signature="s")[0]["idea"] is None
+
+    first = store.save_idea(1, "  Move to hybrid RAG\r\nto cut cost  ", "  Digital   twin ")
+    assert (first["note"], first["project"], first["status"]) == ("Move to hybrid RAG\nto cut cost", "Digital twin", "todo")
+
+    second = store.save_idea(1, "Hybrid RAG", "Digital twin", "doing")
+    assert second["created_at"] == first["created_at"] and second["status"] == "doing"
+    assert store.idea_summary() == {"count": 1, "archived": 0, "projects": ["Digital twin"]}
+    assert {r["seq"]: r["idea"] and r["idea"]["note"] for r in store.list_items(signature="s")} == {1: "Hybrid RAG", 2: None}
+
+    assert store.remove_ideas([1, 2]) == 1
+    assert store.idea_summary() == {"count": 0, "archived": 0, "projects": []}
+    assert len(store.list_items(signature="s")) == 2
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"seq": 99}, {"status": "someday"}, {"note": "x" * 4001}, {"project": "p" * 61}, {"note": None}, {"project": 5}],
+)
+def test_idea_rejects_bad_input(store, kwargs):
+    store.upsert_items([item("a", "https://x.com/1")], "r")
+    with pytest.raises(ValueError):
+        store.save_idea(**{"seq": 1, **kwargs})
+    assert store.idea_summary()["count"] == 0
+
+
+def test_ideas_view_filters_searches_notes_and_keeps_archived_and_boarded_posts(store):
+    store.upsert_items([item(k, f"https://x.com/{k}", f"Title {k}") for k in "abc"], "r")
+    store.save_idea(1, "use hybrid retrieval", "Twin")
+    store.save_idea(2, "100% offline mode", "Other", "done")
+    store.set_archived([1], True)
+    store.add_to_board(store.create_board("B")["id"], [2])
+
+    def seqs(**kw):
+        return sorted(r["seq"] for r in store.list_items(signature="s", archived="any", ideas_only=True, **kw))
+
+    assert seqs() == [1, 2]
+    assert seqs(idea_status="done") == [2]
+    assert seqs(idea_project="Twin") == [1]
+    assert seqs(idea_status="done", idea_project="Twin") == []
+    assert seqs(query="HYBRID") == [1]  # matches the note
+    assert seqs(query="other") == [2]  # matches the project
+    assert seqs(query="Title b") == [2]  # still matches the headline
+    assert seqs(query="100%") == [2] and seqs(query="_") == []  # wildcards stay literal
+    # Outside the ideas view, search stays title-only.
+    assert store.list_items(signature="s", archived="any", query="hybrid") == []
+
+
+def test_ideas_sort_by_when_they_were_marked(store, monkeypatch):
+    import src.pick_store as module
+
+    store.upsert_items([item("a", "https://x.com/1"), item("b", "https://x.com/2")], "r")
+    stamps = iter(["2026-01-02T00:00:00+00:00", "2026-01-01T00:00:00+00:00"])
+    monkeypatch.setattr(module, "_now", lambda: next(stamps))
+    store.save_idea(1)
+    store.save_idea(2)
+    assert [r["seq"] for r in store.list_items(signature="s", ideas_only=True)] == [1, 2]
+    assert [r["seq"] for r in store.list_items(signature="s", ideas_only=True, sort="oldest")] == [2, 1]
+
+
+def test_retention_purge_spares_ideas(store):
+    store.upsert_items([item("a", "https://x.com/1"), item("b", "https://x.com/2")], "r", seen_at="2020-01-01T00:00:00+00:00")
+    store.save_idea(1)
+    assert store.delete_unscored_older_than(30) == 1
+    assert [i["seq"] for i in store.list_items(signature="s", archived="any")] == [1]
+
+
+def test_idea_api_roundtrip(ui_client, cfg_service, monkeypatch):
+    import src.pick_ui as ui
+
+    service, _ = cfg_service
+    monkeypatch.setattr(ui, "_service", service)
+    monkeypatch.setattr(service, "signature", lambda ctx=None: "s")
+    service.store.upsert_items([item("a", "https://x.com/1")], "r")
+
+    body = {"seq": 1, "note": "n", "project": "Twin", "status": "todo"}
+    assert ui_client.post("/api/ideas/save", json=body).status_code == 403  # UI header required
+    assert ui_client.post("/api/ideas/save", json={**body, "seq": "1"}, headers=HEADERS).status_code == 400
+    assert ui_client.post("/api/ideas/save", json=body, headers=HEADERS).json()["idea"]["note"] == "n"
+
+    listed = ui_client.get("/api/items", params={"ideas": "yes", "idea_project": "Twin"}).json()
+    assert [i["idea"]["project"] for i in listed["items"]] == ["Twin"]
+    assert listed["ideas"] == {"count": 1, "archived": 0, "projects": ["Twin"]}
+    assert ui_client.get("/api/items", params={"ideas": "yes", "idea_status": "nope"}).status_code == 400
+
+    assert ui_client.post("/api/ideas/remove", json={"seqs": [1]}, headers=HEADERS).json()["changed"] == 1
+    assert ui_client.get("/api/items", params={"ideas": "yes"}).json()["items"] == []
+
+
+def test_ideas_leave_the_inbox_like_board_posts_and_return_when_removed(store):
+    a, b = item("a", "https://x.com/1"), item("b", "https://x.com/2")
+    store.upsert_items([a, b], "r")
+    store.save_scored("a", tagged(a, ["rag"]), signature="s")
+    store.save_idea(1, "keep my note")
+
+    def inbox(**kw):
+        return [r["seq"] for r in store.list_items(signature="s", hide_boarded=True, **kw)]
+
+    assert inbox() == [2]
+    assert store.tag_facets(signature="s", hide_boarded=True) == []  # its tags leave with it
+    assert len(store.list_items(signature="s", hide_boarded=False)) == 2  # box unticked: still visible
+    assert [r["seq"] for r in store.list_items(signature="s", ideas_only=True, hide_boarded=True)] == [1]
+    store.remove_ideas([1])
+    assert inbox() == [2, 1]
+
+
+def test_adding_several_ideas_keeps_existing_notes(store):
+    store.upsert_items([item("a", "https://x.com/1"), item("b", "https://x.com/2")], "r")
+    store.save_idea(1, "mine", "Twin", "doing")
+    assert store.add_ideas([1, 2, 99]) == 1  # already there / unknown post
+    assert store.add_ideas([]) == 0
+    ideas = {r["seq"]: r["idea"] for r in store.list_items(signature="s", ideas_only=True)}
+    assert (ideas[1]["note"], ideas[1]["project"], ideas[1]["status"]) == ("mine", "Twin", "doing")
+    assert (ideas[2]["note"], ideas[2]["status"]) == ("", "todo")
+
+
+def test_store_totals_survive_an_empty_list(ui_client, cfg_service, monkeypatch):
+    import src.pick_ui as ui
+
+    service, _ = cfg_service
+    monkeypatch.setattr(ui, "_service", service)
+    monkeypatch.setattr(service, "signature", lambda ctx=None: "s")
+    service.store.upsert_items([item("a", "https://x.com/1")], "r")
+
+    assert ui_client.post("/api/ideas/add", json={"seqs": [1]}, headers=HEADERS).json()["changed"] == 1
+    inbox = ui_client.get("/api/items", params={"hide_boarded": "yes"}).json()
+    assert inbox["items"] == [] and inbox["total"] == 1 and inbox["sources"] == ["rss"]
+
+
+def test_posts_can_be_archived_from_a_board_or_ideas_and_restored(ui_client, cfg_service, monkeypatch):
+    import src.pick_ui as ui
+
+    service, _ = cfg_service
+    monkeypatch.setattr(ui, "_service", service)
+    monkeypatch.setattr(service, "signature", lambda ctx=None: "s")
+    store = service.store
+    store.upsert_items([item(k, f"https://x.com/{k}") for k in "abcd"], "r")
+    board = store.create_board("B")["id"]
+    store.add_to_board(board, [1, 2])
+    store.save_idea(3, "note")
+
+    def view(**params):
+        data = ui_client.get("/api/items", params=params).json()
+        return sorted(i["seq"] for i in data["items"]), data["counts"]
+
+    assert ui_client.post("/api/archive", json={"seqs": [1, 3], "archived": True}, headers=HEADERS).json()["changed"] == 2
+    assert view(board=board) == ([2], {"active": 1, "archived": 1})
+    assert view(board=board, archived="yes")[0] == [1]
+    assert view(ideas="yes") == ([], {"active": 0, "archived": 1})
+    assert view(ideas="yes", archived="yes")[0] == [3]
+    assert view(hide_boarded="yes") == ([4], {"active": 1, "archived": 0})  # Inbox counts only its own posts
+    assert view()[1] == {"active": 2, "archived": 2}
+
+    assert [(b["count"], b["archived"]) for b in store.list_boards()] == [(2, 1)]  # still a member
+    assert store.idea_summary()["archived"] == 1
+    ui_client.post("/api/archive", json={"seqs": [1, 3], "archived": False}, headers=HEADERS)
+    assert view(board=board)[0] == [1, 2] and view(ideas="yes")[0] == [3]

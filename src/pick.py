@@ -319,7 +319,7 @@ async def run(args: argparse.Namespace) -> None:
             query=args.search, sort=args.sort, limit=args.limit,
         )
         print_items(rows)
-        out.print(f"{len(rows)} shown, {rows[0]['total_in_store'] if rows else 0} in store.")
+        out.print(f"{len(rows)} shown, {service.store.overview()['total']} in store.")
     elif args.command == "score":
         r = await service.score_selected(parse_selection(args.selection), args.force)
         out.print(f"Scored {r['scored_now']}, skipped {r['skipped']} already scored (use --force to redo).")
